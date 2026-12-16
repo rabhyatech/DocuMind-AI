@@ -1,18 +1,26 @@
-import { motion } from "framer-motion";
-import { FileText } from "lucide-react";
+import { FinalCta } from "./components/FinalCta.tsx";
+import { FeatureGrid } from "./components/FeatureGrid.tsx";
+import { Hero } from "./components/Hero.tsx";
+import { HowItWorks } from "./components/HowItWorks.tsx";
+import { ProductPreview } from "./components/ProductPreview.tsx";
+import { SiteFooter } from "./components/SiteFooter.tsx";
+import { SiteNav } from "./components/SiteNav.tsx";
+import { UseCases } from "./components/UseCases.tsx";
 
 function App() {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-100">
-      <motion.div
-        className="flex items-center gap-3"
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-      >
-        <FileText aria-hidden="true" className="size-8 text-sky-300" />
-        <h1 className="text-3xl font-semibold tracking-tight">DocuMind AI</h1>
-      </motion.div>
-    </main>
+    <div id="top" className="min-h-screen bg-canvas text-ink">
+      <SiteNav />
+      <main>
+        <Hero />
+        <ProductPreview />
+        <FeatureGrid />
+        <HowItWorks />
+        <UseCases />
+        <FinalCta />
+      </main>
+      <SiteFooter />
+    </div>
   );
 }
 
