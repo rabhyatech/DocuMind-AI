@@ -1,6 +1,22 @@
+import samplePdfUrl from "../assets/field-notes-sample.pdf";
+import type { DocumentRecord } from "../types/documents.ts";
+
 export const DEMO_DOCUMENT_ID = "demo-field-notes";
 export const DEMO_DOCUMENT_NAME = "Field notes.pdf";
 export const SAMPLE_PDF_BYTE_LENGTH = 851;
+
+export const fieldNotesDocument: DocumentRecord = {
+  id: DEMO_DOCUMENT_ID,
+  name: DEMO_DOCUMENT_NAME,
+  type: "pdf",
+  sizeBytes: SAMPLE_PDF_BYTE_LENGTH,
+  uploadedAt: "2026-03-12T09:30:00.000Z",
+  origin: "demonstration",
+  status: "demonstration",
+  pageCount: 1,
+  errorMessage: null,
+  objectUrl: samplePdfUrl,
+};
 
 export const fieldNotesQuestions = [
   {

@@ -1,10 +1,21 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.documents import router as documents_router
 from app.api.health import router as health_router
 from app.core.config import settings
+from app.db import init_db
 
-app = FastAPI(title="DocuMind AI")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    init_db()
+    yield
+
+
+app = FastAPI(title="DocuMind AI", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -15,3 +26,4 @@ app.add_middleware(
 )
 
 app.include_router(health_router)
+app.include_router(documents_router)

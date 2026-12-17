@@ -29,13 +29,19 @@ export function DocumentDetail() {
           </button>
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <StatusPill origin={document.origin} />
-          <span className="text-xs text-ink/50">Not processed</span>
+          <StatusPill
+            origin={document.origin}
+            status={document.status === "demonstration" ? undefined : document.status}
+          />
+          <span className="text-xs text-ink/50">
+            {document.pageCount === 1 ? "1 page" : `${document.pageCount} pages`}
+          </span>
         </div>
         <p className="mt-4 text-sm leading-6 text-ink/65">
-          {document.origin === "demonstration"
-            ? "Demonstration data. This record has no file attached, and nothing has been analyzed."
-            : "This PDF was selected in this browser. It has not been uploaded, and no model has read it."}
+          {document.errorMessage ??
+            (document.status === "ready"
+              ? "Text was extracted on this computer. No model has read this file."
+              : "This PDF is stored on this computer. No model has read it.")}
         </p>
         <dl className="mt-6 grid grid-cols-2 gap-4 text-sm">
           <div>
@@ -59,7 +65,7 @@ export function DocumentDetail() {
             className="mt-6 h-80 w-full rounded-xl border border-ink/10"
           >
             <p className="p-4 text-sm text-ink/60">
-              This browser did not preview the PDF. The file is still only on this device.
+              This browser did not preview the PDF. Open it from the library to use the workspace viewer.
             </p>
           </object>
         ) : null}

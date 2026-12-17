@@ -7,7 +7,7 @@ export function DocumentsPage() {
       <header className="max-w-2xl">
         <h1 className="text-3xl font-medium tracking-tight">My Documents</h1>
         <p className="mt-3 text-base leading-7 text-ink/65">
-          Search, filter, and switch between grid and list. Delete removes an item from this tab only.
+          Upload a PDF, then open it in the workspace. Delete removes the stored file from this computer.
         </p>
       </header>
       <UploadDropzone />

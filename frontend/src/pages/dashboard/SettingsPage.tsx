@@ -12,7 +12,7 @@ export function SettingsPage() {
       <header>
         <h1 className="text-3xl font-medium tracking-tight">Settings</h1>
         <p className="mt-3 text-base leading-7 text-ink/65">
-          These controls change this browser tab only. There is no account, and this page does not call the API.
+          These controls change this browser tab only. There is no account. This page does not send a request.
         </p>
       </header>
 
@@ -40,11 +40,11 @@ export function SettingsPage() {
       <section className="rounded-2xl border border-ink/10 bg-white p-5">
         <h2 className="text-base font-medium">API client</h2>
         <p className="mt-1 text-sm leading-6 text-ink/60">
-          A typed client is ready for a later backend at <span className="font-medium">/documents</span> and{" "}
-          <span className="font-medium">/health</span>. This screen does not send those requests.
+          The document library uses <span className="font-medium">/api/documents</span> on the local API. Chat is still
+          demonstration-only and does not call a model.
         </p>
         <p className="mt-3 text-sm text-ink/70">
-          Status: {api.configured ? "A base URL is configured, and it is unused here." : "No base URL is configured."}
+          Status: {api.configured ? "A base URL is configured." : "No base URL is configured."}
         </p>
       </section>
     </div>

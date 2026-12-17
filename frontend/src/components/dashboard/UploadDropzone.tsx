@@ -2,20 +2,12 @@ import { Upload } from "lucide-react";
 import { useState } from "react";
 import { useLibrary } from "../../state/LibraryProvider.tsx";
 
-function describeResult(added: number, rejected: number): string {
+function describeResult(added: number, errors: readonly string[]): string {
   const parts: string[] = [];
   if (added > 0) {
-    parts.push(
-      added === 1
-        ? "Added 1 PDF on this device. It was not uploaded."
-        : `Added ${added} PDFs on this device. They were not uploaded.`,
-    );
+    parts.push(added === 1 ? "Uploaded 1 PDF." : `Uploaded ${added} PDFs.`);
   }
-  if (rejected > 0) {
-    parts.push(
-      rejected === 1 ? "Skipped 1 file that is not a PDF." : `Skipped ${rejected} files that are not PDFs.`,
-    );
-  }
+  parts.push(...errors);
   if (parts.length === 0) return "No file was selected.";
   return parts.join(" ");
 }
@@ -25,9 +17,14 @@ export function UploadDropzone() {
   const [dragDepth, setDragDepth] = useState(0);
   const [message, setMessage] = useState("");
 
-  function takeFiles(files: readonly File[]) {
-    const result = addLocalFiles(files);
-    setMessage(describeResult(result.added, result.rejected));
+  async function takeFiles(files: readonly File[]) {
+    if (files.length === 0) {
+      setMessage("No file was selected.");
+      return;
+    }
+    setMessage("Uploading…");
+    const result = await addLocalFiles(files);
+    setMessage(describeResult(result.added, result.errors));
   }
 
   return (
@@ -58,7 +55,7 @@ export function UploadDropzone() {
         </span>
         <span className="mt-4 text-base font-medium tracking-tight">Add a PDF</span>
         <span className="mt-1 max-w-md text-sm leading-6 text-ink/60">
-          Drag a PDF here or choose one from this device. The file stays in this tab and is not sent to a server.
+          Drag a PDF here or choose one from this device. It is stored on this computer, up to 20 MB.
         </span>
         <span className="mt-5 inline-flex min-h-10 items-center rounded-full border border-ink/10 px-4 text-sm font-medium">
           Choose PDF

@@ -30,3 +30,9 @@ Thumbs.db
 chroma/
 chroma_db/
 .chroma/
+
+# Uploaded PDFs and the local document database
+backend/data/
+*.sqlite
+*.sqlite3
+*.db

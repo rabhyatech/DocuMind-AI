@@ -1,8 +1,8 @@
 # DocuMind AI
 
-Foundation scaffold only. This repository has a Vite + React + TypeScript frontend and a FastAPI backend with a health check.
+DocuMind AI has a Vite + React + TypeScript frontend and a FastAPI backend.
 
-RAG, authentication, uploads, chat, summaries, and other product features are not implemented.
+The backend stores uploaded PDFs on this computer, extracts text with PyMuPDF, and keeps page text and overlapping chunks in SQLite. RAG, embeddings, authentication, and model calls are not implemented. Workspace chat stays a labeled demonstration for Field notes.pdf.
 
 ## Prerequisites
 
@@ -31,6 +31,8 @@ uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
 Health check: http://127.0.0.1:8000/health
+
+Document upload: `POST /api/documents/upload` (one or many PDFs, 20 MB each). List, read, download, and delete live under `/api/documents`. Uploaded files and `backend/data/` stay out of git.
 
 ```json
 {"status":"ok"}

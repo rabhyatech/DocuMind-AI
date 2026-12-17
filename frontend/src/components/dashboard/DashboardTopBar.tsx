@@ -6,7 +6,7 @@ import { useLibrary } from "../../state/LibraryProvider.tsx";
 const filters: { id: OriginFilter; label: string }[] = [
   { id: "all", label: "All documents" },
   { id: "demonstration", label: "Demonstration" },
-  { id: "local", label: "On this device" },
+  { id: "local", label: "Uploaded" },
 ];
 
 export function DashboardTopBar() {

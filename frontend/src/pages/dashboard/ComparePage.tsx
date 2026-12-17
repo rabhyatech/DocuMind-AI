@@ -33,7 +33,11 @@ function Picker({
             >
               <span className="block truncate text-sm font-medium">{document.name}</span>
               <span className="mt-1 block text-xs text-ink/50">
-                {document.origin === "demonstration" ? "Demonstration data" : "On this device"}
+                {document.status === "ready"
+                  ? document.pageCount === 1
+                    ? "1 page"
+                    : `${document.pageCount} pages`
+                  : (document.errorMessage ?? "Uploaded")}
               </span>
             </button>
           );
@@ -63,7 +67,7 @@ export function ComparePage() {
         <EmptyState
           icon={GitCompare}
           title="Two documents are needed"
-          body="Add another PDF or restore the demonstration records by refreshing this tab. Nothing is compared until a backend exists."
+          body="Upload two PDFs. Nothing is compared, and no model is called."
         />
       ) : (
         <>

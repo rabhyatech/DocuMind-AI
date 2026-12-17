@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, FileText, Minus, PanelLeftClose, Plus } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { fieldNotesDocument } from "../../data/fieldNotesDemonstration.ts";
 import { formatBytes, formatDate } from "../../lib/format.ts";
 import { useLibrary } from "../../state/LibraryProvider.tsx";
 import { useWorkspace } from "../../state/WorkspaceProvider.tsx";
@@ -9,6 +10,11 @@ import { PdfViewport } from "./PdfViewport.tsx";
 
 export function DocumentPanel({ onPageCount }: { onPageCount: (count: number) => void }) {
   const { documents } = useLibrary();
+  const viewerDocuments = useMemo(
+    () =>
+      documents.some((item) => item.id === fieldNotesDocument.id) ? documents : [fieldNotesDocument, ...documents],
+    [documents],
+  );
   const {
     selectedDocumentIds,
     viewerDocumentId,
@@ -28,7 +34,7 @@ export function DocumentPanel({ onPageCount }: { onPageCount: (count: number) =>
     },
     [onPageCount],
   );
-  const document = documents.find((item) => item.id === viewerDocumentId) ?? null;
+  const document = viewerDocuments.find((item) => item.id === viewerDocumentId) ?? null;
   const safePage = Math.min(page, pageCount);
 
   return (
@@ -56,8 +62,7 @@ export function DocumentPanel({ onPageCount }: { onPageCount: (count: number) =>
             onChange={(event) => adoptDocument(event.target.value)}
             className="mt-1 h-11 w-full rounded-xl border border-ink/10 bg-white px-3 text-sm outline-none focus:border-primary"
           >
-            {documents.length === 0 ? <option value="">No documents</option> : null}
-            {documents.map((item) => (
+            {viewerDocuments.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.name}
                 {item.origin === "demonstration" ? " · demonstration" : ""}
@@ -68,7 +73,7 @@ export function DocumentPanel({ onPageCount }: { onPageCount: (count: number) =>
         <fieldset>
           <legend className="text-xs text-ink/50">Include in this conversation</legend>
           <div className="mt-2 grid max-h-28 gap-1 overflow-y-auto">
-            {documents.map((item) => (
+            {viewerDocuments.map((item) => (
               <label key={item.id} className="flex items-center gap-2 text-sm">
                 <input
                   type="checkbox"
@@ -85,11 +90,20 @@ export function DocumentPanel({ onPageCount }: { onPageCount: (count: number) =>
 
       {document ? (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-ink/10 px-4 py-3 text-xs text-ink/55">
-          <StatusPill origin={document.origin} />
+          <StatusPill
+            origin={document.origin}
+            status={document.status === "demonstration" ? undefined : document.status}
+          />
           <span className="uppercase">{document.type}</span>
           <span>{formatBytes(document.sizeBytes)}</span>
           <span>{formatDate(document.uploadedAt)}</span>
-          <span>Not processed</span>
+          <span>
+            {document.status === "demonstration"
+              ? "Demonstration"
+              : document.status === "ready"
+                ? "Text extracted"
+                : (document.errorMessage ?? document.status)}
+          </span>
         </div>
       ) : null}
 

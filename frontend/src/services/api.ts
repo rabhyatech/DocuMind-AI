@@ -1,6 +1,16 @@
 import type { ApiDocument } from "../types/documents.ts";
 import type { RagChatRequest, RagChatResponse } from "../types/rag.ts";
 
+export type UploadFileError = {
+  filename: string;
+  message: string;
+};
+
+export type UploadResponse = {
+  documents: ApiDocument[];
+  errors: UploadFileError[];
+};
+
 export type ApiFailureCode = "not_configured" | "network" | "http";
 
 export type ApiResult<T> =
@@ -12,7 +22,10 @@ export type ApiClient = {
   readonly configured: boolean;
   documents: {
     list(): Promise<ApiResult<ApiDocument[]>>;
+    read(id: string): Promise<ApiResult<ApiDocument>>;
+    upload(files: readonly File[]): Promise<ApiResult<UploadResponse>>;
     remove(id: string): Promise<ApiResult<{ id: string }>>;
+    fileUrl(id: string): string;
   };
   health(): Promise<ApiResult<{ status: string }>>;
   rag: {
@@ -21,6 +34,21 @@ export type ApiClient = {
     insights(documentIds: string[]): Promise<ApiResult<RagChatResponse>>;
   };
 };
+
+async function readError(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as { detail?: unknown };
+    const detail = body.detail;
+    if (typeof detail === "string" && detail.trim()) return detail;
+    if (detail && typeof detail === "object" && "message" in detail) {
+      const message = detail.message;
+      if (typeof message === "string" && message.trim()) return message;
+    }
+  } catch {
+    // The error body was not JSON.
+  }
+  return `The API replied with status ${response.status}.`;
+}
 
 function readApiBaseUrl(): string {
   const value = import.meta.env.VITE_API_URL;
@@ -32,24 +60,27 @@ async function request<T>(baseUrl: string, path: string, init?: RequestInit): Pr
     return {
       ok: false,
       code: "not_configured",
-      message: "No API base URL is configured. This client is ready for a later backend.",
+      message: "No API base URL is configured. Set VITE_API_URL to the local API.",
     };
+  }
+
+  const headers = new Headers(init?.headers);
+  headers.set("Accept", "application/json");
+  if (init?.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
   }
 
   try {
     const response = await fetch(`${baseUrl}${path}`, {
       ...init,
-      headers: {
-        Accept: "application/json",
-        ...(init?.headers ?? {}),
-      },
+      headers,
     });
 
     if (!response.ok) {
       return {
         ok: false,
         code: "http",
-        message: `The API replied with status ${response.status}.`,
+        message: await readError(response),
       };
     }
 
@@ -69,11 +100,18 @@ export function createApiClient(baseUrl: string = readApiBaseUrl()): ApiClient {
     baseUrl,
     configured: baseUrl.length > 0,
     documents: {
-      list: () => request<ApiDocument[]>(baseUrl, "/documents"),
+      list: () => request<ApiDocument[]>(baseUrl, "/api/documents"),
+      read: (id) => request<ApiDocument>(baseUrl, `/api/documents/${encodeURIComponent(id)}`),
+      upload: (files) => {
+        const body = new FormData();
+        for (const file of files) body.append("files", file, file.name);
+        return request<UploadResponse>(baseUrl, "/api/documents/upload", { method: "POST", body });
+      },
       remove: (id) =>
-        request<{ id: string }>(baseUrl, `/documents/${encodeURIComponent(id)}`, {
+        request<{ id: string }>(baseUrl, `/api/documents/${encodeURIComponent(id)}`, {
           method: "DELETE",
         }),
+      fileUrl: (id) => `${baseUrl}/api/documents/${encodeURIComponent(id)}/file`,
     },
     health: () => request<{ status: string }>(baseUrl, "/health"),
     rag: {

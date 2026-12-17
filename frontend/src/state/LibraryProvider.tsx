@@ -2,17 +2,24 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from "react";
-import samplePdfUrl from "../assets/field-notes-sample.pdf";
-import { demonstrationDocuments } from "../data/demonstrationDocuments.ts";
-import { DEMO_DOCUMENT_ID, SAMPLE_PDF_BYTE_LENGTH } from "../data/fieldNotesDemonstration.ts";
-import type { DocumentOrigin, DocumentRecord, NoteKind, UnsentNote } from "../types/documents.ts";
+import { api } from "../services/api.ts";
+import type { ApiDocument, DocumentOrigin, DocumentRecord, NoteKind, UnsentNote } from "../types/documents.ts";
 
 export type ViewMode = "grid" | "list";
 export type OriginFilter = "all" | DocumentOrigin;
+
+const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+
+type UploadOutcome = {
+  added: number;
+  rejected: number;
+  errors: string[];
+};
 
 type LibraryContextValue = {
   documents: DocumentRecord[];
@@ -23,11 +30,13 @@ type LibraryContextValue = {
   openId: string | null;
   openDocument: DocumentRecord | null;
   visibleDocuments: DocumentRecord[];
+  loading: boolean;
+  libraryError: string | null;
   setView: (view: ViewMode) => void;
   setQuery: (query: string) => void;
   setOriginFilter: (filter: OriginFilter) => void;
-  addLocalFiles: (files: readonly File[]) => { added: number; rejected: number };
-  removeDocument: (id: string) => void;
+  addLocalFiles: (files: readonly File[]) => Promise<UploadOutcome>;
+  removeDocument: (id: string) => Promise<void>;
   open: (id: string) => void;
   close: () => void;
   saveNote: (note: { kind: NoteKind; text: string; documentId?: string | null }) => boolean;
@@ -39,56 +48,90 @@ function isPdf(file: File): boolean {
   return file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
 }
 
+function toRecord(document: ApiDocument): DocumentRecord {
+  return {
+    ...document,
+    origin: "local",
+    objectUrl: api.documents.fileUrl(document.id),
+  };
+}
+
 export function LibraryProvider({ children }: { children: ReactNode }) {
-  const [documents, setDocuments] = useState<DocumentRecord[]>(() =>
-    demonstrationDocuments.map((document) =>
-      document.id === DEMO_DOCUMENT_ID
-        ? { ...document, sizeBytes: SAMPLE_PDF_BYTE_LENGTH, objectUrl: samplePdfUrl }
-        : { ...document },
-    ),
-  );
+  const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [notes, setNotes] = useState<UnsentNote[]>([]);
   const [view, setView] = useState<ViewMode>("grid");
   const [query, setQuery] = useState("");
   const [originFilter, setOriginFilter] = useState<OriginFilter>("all");
   const [openId, setOpenId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [libraryError, setLibraryError] = useState<string | null>(null);
 
-  const addLocalFiles = useCallback((files: readonly File[]) => {
-    let added = 0;
-    let rejected = 0;
-    const next: DocumentRecord[] = [];
-
-    for (const file of files) {
-      if (!isPdf(file)) {
-        rejected += 1;
-        continue;
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const result = await api.documents.list();
+      if (cancelled) return;
+      if (!result.ok) {
+        setLibraryError(result.message);
+        setLoading(false);
+        return;
       }
-      added += 1;
-      next.push({
-        id: crypto.randomUUID(),
-        name: file.name,
-        type: "pdf",
-        sizeBytes: file.size,
-        uploadedAt: new Date().toISOString(),
-        origin: "local",
-        objectUrl: URL.createObjectURL(file),
-      });
-    }
-
-    if (next.length > 0) {
-      setDocuments((current) => [...next, ...current]);
-    }
-
-    return { added, rejected };
+      setDocuments(result.data.map(toRecord));
+      setLibraryError(null);
+      setLoading(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const removeDocument = useCallback((id: string) => {
-    setDocuments((current) => {
-      const target = current.find((document) => document.id === id);
-      if (target?.objectUrl?.startsWith("blob:")) URL.revokeObjectURL(target.objectUrl);
-      return current.filter((document) => document.id !== id);
-    });
+  const addLocalFiles = useCallback(async (files: readonly File[]): Promise<UploadOutcome> => {
+    const errors: string[] = [];
+    const accepted: File[] = [];
+    for (const file of files) {
+      if (!isPdf(file)) {
+        errors.push(`${file.name} is not a PDF.`);
+        continue;
+      }
+      if (file.size > MAX_UPLOAD_BYTES) {
+        errors.push(`${file.name} is larger than the 20 MB limit.`);
+        continue;
+      }
+      accepted.push(file);
+    }
+
+    if (accepted.length === 0) {
+      return { added: 0, rejected: errors.length, errors };
+    }
+
+    const result = await api.documents.upload(accepted);
+    if (!result.ok) {
+      const message = result.message;
+      return { added: 0, rejected: errors.length + accepted.length, errors: [...errors, message] };
+    }
+
+    const stored = result.data.documents.map(toRecord);
+    const apiErrors = result.data.errors.map((error) => `${error.filename}: ${error.message}`);
+    if (stored.length > 0) {
+      setDocuments((current) => [...stored, ...current]);
+      setLibraryError(null);
+    }
+    return {
+      added: stored.length,
+      rejected: errors.length + apiErrors.length,
+      errors: [...errors, ...apiErrors],
+    };
+  }, []);
+
+  const removeDocument = useCallback(async (id: string) => {
+    const result = await api.documents.remove(id);
+    if (!result.ok) {
+      setLibraryError(result.message);
+      return;
+    }
+    setDocuments((current) => current.filter((document) => document.id !== id));
     setOpenId((current) => (current === id ? null : current));
+    setLibraryError(null);
   }, []);
 
   const open = useCallback((id: string) => {
@@ -143,6 +186,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       openId,
       openDocument,
       visibleDocuments,
+      loading,
+      libraryError,
       setView,
       setQuery,
       setOriginFilter,
@@ -161,6 +206,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       openId,
       openDocument,
       visibleDocuments,
+      loading,
+      libraryError,
       addLocalFiles,
       removeDocument,
       open,

@@ -4,6 +4,15 @@ import type { DocumentRecord } from "../../types/documents.ts";
 import { DocumentActions } from "./DocumentActions.tsx";
 import { StatusPill } from "./StatusPill.tsx";
 
+function describe(document: DocumentRecord): string {
+  if (document.status === "demonstration") return "Demonstration preview";
+  if (document.status === "ready") {
+    const pages = document.pageCount === 1 ? "1 page" : `${document.pageCount} pages`;
+    return `${pages} · text extracted`;
+  }
+  return document.errorMessage ?? "Stored without extracted text";
+}
+
 export function DocumentCard({
   document,
   layout,
@@ -46,14 +55,15 @@ export function DocumentCard({
             <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
               <FileText aria-hidden="true" className="size-4" strokeWidth={1.75} />
             </span>
-            <StatusPill origin={document.origin} />
+            <StatusPill
+              origin={document.origin}
+              status={document.status === "demonstration" ? undefined : document.status}
+            />
           </div>
           <h3 className="mt-4 truncate text-base font-medium tracking-tight" title={document.name}>
             {document.name}
           </h3>
-          <p className="mt-1 text-xs text-ink/50">
-            {document.origin === "demonstration" ? "Demonstration data" : "Selected locally"} · Not processed
-          </p>
+          <p className="mt-1 text-xs leading-5 text-ink/50">{describe(document)}</p>
           {meta}
         </div>
         <div className={layout === "grid" ? "mt-5" : "lg:shrink-0"}>

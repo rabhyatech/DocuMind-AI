@@ -11,5 +11,5 @@ function ensureWorker(): void {
 
 export function openPdf(url: string): PDFDocumentLoadingTask {
   ensureWorker();
-  return getDocument({ url, useSystemFonts: true });
+  return getDocument({ url, useSystemFonts: true, disableRange: true, disableStream: true });
 }
