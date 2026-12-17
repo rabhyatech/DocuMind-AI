@@ -1,0 +1,254 @@
+import { MessageSquare, Plus, SquarePen } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { DEMO_DOCUMENT_ID, fieldNotesQuestions } from "../../data/fieldNotesDemonstration.ts";
+import { useLibrary } from "../../state/LibraryProvider.tsx";
+import { useWorkspace } from "../../state/WorkspaceProvider.tsx";
+import type { ConversationMessage, SourceCitation, WorkspaceTab } from "../../types/conversation.ts";
+import { planReply, scriptedInsights, scriptedSummary } from "../../workspace/planReply.ts";
+import { EmptyState } from "../dashboard/EmptyState.tsx";
+import { ChatMessage } from "./ChatMessage.tsx";
+import { CitationCard } from "./CitationCard.tsx";
+import { ConversationHistory } from "./ConversationHistory.tsx";
+import { MarkdownView } from "./MarkdownView.tsx";
+
+function makeMessage(role: ConversationMessage["role"], markdown: string, citations: SourceCitation[] = []): ConversationMessage {
+  return {
+    id: crypto.randomUUID(),
+    role,
+    markdown,
+    citations,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+export function ChatPanel({
+  tab,
+  onTab,
+  onOpenPage,
+}: {
+  tab: WorkspaceTab;
+  onTab: (tab: WorkspaceTab) => void;
+  onOpenPage: (citation: SourceCitation) => void;
+}) {
+  const { saveNote } = useLibrary();
+  const { activeConversation, selectedDocumentIds, appendMessages, newConversation } = useWorkspace();
+  const [draft, setDraft] = useState("");
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [status, setStatus] = useState<{ kind: "idle" } | { kind: "loading" } | { kind: "error"; message: string }>({
+    kind: "idle",
+  });
+  const endRef = useRef<HTMLDivElement>(null);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "end" });
+  }, [activeConversation.messages, status, tab]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  function send(text: string) {
+    if (status.kind === "loading") return;
+    const plan = planReply(text, selectedDocumentIds);
+    if (plan.type === "blocked") {
+      setStatus({ kind: "error", message: plan.message });
+      return;
+    }
+    const user = makeMessage("user", text.trim());
+    saveNote({
+      kind: "question",
+      text: text.trim(),
+      documentId: selectedDocumentIds.length === 1 ? selectedDocumentIds[0] : null,
+    });
+    if (plan.type === "demonstration") {
+      appendMessages([user]);
+      setDraft("");
+      setStatus({ kind: "loading" });
+      timerRef.current = window.setTimeout(() => {
+        appendMessages([makeMessage("demonstration", plan.markdown, [plan.citation])]);
+        setStatus({ kind: "idle" });
+      }, 350);
+      return;
+    }
+    appendMessages([user, makeMessage("notice", plan.notice)]);
+    setDraft("");
+    setStatus({ kind: "error", message: plan.notice });
+  }
+
+  const summary = scriptedSummary(selectedDocumentIds);
+  const insights = scriptedInsights(selectedDocumentIds);
+  const showSuggestions = tab === "chat" && selectedDocumentIds.length === 1 && selectedDocumentIds[0] === DEMO_DOCUMENT_ID;
+
+  return (
+    <section className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-canvas" aria-label="Conversation">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink/10 bg-white px-4 py-3">
+        <div className="inline-flex rounded-full border border-ink/10 p-1" role="tablist" aria-label="Workspace sections">
+          {(
+            [
+              ["chat", "Chat"],
+              ["summary", "Summary"],
+              ["insights", "Key Insights"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => onTab(id)}
+              className={`min-h-9 rounded-full px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                tab === id ? "bg-primary text-white" : "text-ink/65"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setHistoryOpen((open) => !open)}
+            className="inline-flex min-h-9 items-center rounded-full border border-ink/10 bg-white px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            History
+          </button>
+          <button
+            type="button"
+            onClick={newConversation}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-primary px-3 text-sm font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <Plus aria-hidden="true" className="size-3.5" />
+            New
+          </button>
+        </div>
+      </div>
+
+      {historyOpen ? (
+        <div className="border-b border-ink/10 bg-white px-4 py-3">
+          <ConversationHistory />
+        </div>
+      ) : null}
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+        {tab === "chat" ? (
+          activeConversation.messages.length === 0 ? (
+            <EmptyState
+              icon={MessageSquare}
+              title={showSuggestions ? "Ask a suggested question" : "Not connected"}
+              body={
+                showSuggestions
+                  ? "Field notes.pdf has two scripted demonstration replies. Other text is kept here and is not sent to a model."
+                  : "No model is connected for this selection. A message stays in the conversation as a note, without an answer or citation."
+              }
+            />
+          ) : (
+            <div className="grid gap-3">
+              {activeConversation.messages.map((message) => (
+                <ChatMessage key={message.id} message={message} onOpenPage={onOpenPage} />
+              ))}
+            </div>
+          )
+        ) : null}
+
+        {tab === "summary" ? (
+          summary.type === "ready" ? (
+            <div className="rounded-2xl border border-secondary/30 bg-secondary/10 p-4">
+              <p className="text-[11px] font-medium tracking-[0.14em] text-primary uppercase">Demonstration</p>
+              <div className="mt-2">
+                <MarkdownView markdown={summary.markdown} />
+              </div>
+              <CitationCard citation={summary.citation} onOpenPage={onOpenPage} />
+            </div>
+          ) : (
+            <EmptyState icon={SquarePen} title="No summary" body={summary.message} />
+          )
+        ) : null}
+
+        {tab === "insights" ? (
+          insights.type === "ready" ? (
+            <div className="rounded-2xl border border-secondary/30 bg-secondary/10 p-4">
+              <p className="text-[11px] font-medium tracking-[0.14em] text-primary uppercase">Demonstration</p>
+              <div className="mt-2">
+                <MarkdownView markdown={insights.markdown} />
+              </div>
+              <CitationCard citation={insights.citation} onOpenPage={onOpenPage} />
+            </div>
+          ) : (
+            <EmptyState icon={SquarePen} title="No insights" body={insights.message} />
+          )
+        ) : null}
+
+        {status.kind === "loading" ? (
+          <p className="mt-3 text-sm text-ink/55" role="status">
+            Loading demonstration reply
+          </p>
+        ) : null}
+        {status.kind === "error" ? (
+          <p className="mt-3 rounded-xl border border-ink/10 bg-white px-3 py-2 text-sm leading-6 text-ink/70" role="alert">
+            {status.message}
+          </p>
+        ) : null}
+        <div ref={endRef} />
+      </div>
+
+      {tab === "chat" && showSuggestions ? (
+        <div className="flex flex-wrap gap-2 px-4 pb-2">
+          {fieldNotesQuestions.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => send(item.question)}
+              className="rounded-full border border-secondary/50 bg-white px-3 py-1.5 text-left text-xs text-ink hover:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              {item.question}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {tab === "chat" ? (
+        <form
+          className="border-t border-ink/10 bg-white px-4 py-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            send(draft);
+          }}
+        >
+          <label htmlFor="workspace-composer" className="sr-only">
+            Question
+          </label>
+          <textarea
+            id="workspace-composer"
+            value={draft}
+            rows={3}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              if (status.kind === "error") setStatus({ kind: "idle" });
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                send(draft);
+              }
+            }}
+            placeholder={showSuggestions ? "Or type a note. Only suggested questions have a demonstration reply." : "Write a note. It will not be sent to a model."}
+            className="w-full resize-none rounded-xl border border-ink/10 px-3 py-3 text-sm leading-6 outline-none focus:border-primary"
+          />
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-ink/40">Enter to send · Shift+Enter for a new line · [ ] pages · \ panel</p>
+            <button
+              type="submit"
+              disabled={draft.trim().length === 0 || status.kind === "loading"}
+              className="inline-flex min-h-10 items-center rounded-full bg-primary px-4 text-sm font-medium text-white disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              Send
+            </button>
+          </div>
+        </form>
+      ) : null}
+    </section>
+  );
+}

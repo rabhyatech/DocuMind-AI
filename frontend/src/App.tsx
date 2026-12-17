@@ -9,13 +9,16 @@ import { SettingsPage } from "./pages/dashboard/SettingsPage.tsx";
 import { WorkspacePage } from "./pages/dashboard/WorkspacePage.tsx";
 import { DashboardUiProvider } from "./state/DashboardUiProvider.tsx";
 import { LibraryProvider } from "./state/LibraryProvider.tsx";
+import { WorkspaceProvider } from "./state/WorkspaceProvider.tsx";
 
 function DashboardRoute() {
   return (
     <LibraryProvider>
-      <DashboardUiProvider>
-        <DashboardLayout />
-      </DashboardUiProvider>
+      <WorkspaceProvider>
+        <DashboardUiProvider>
+          <DashboardLayout />
+        </DashboardUiProvider>
+      </WorkspaceProvider>
     </LibraryProvider>
   );
 }

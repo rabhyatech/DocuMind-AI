@@ -1,4 +1,5 @@
 import type { ApiDocument } from "../types/documents.ts";
+import type { RagChatRequest, RagChatResponse } from "../types/rag.ts";
 
 export type ApiFailureCode = "not_configured" | "network" | "http";
 
@@ -14,6 +15,11 @@ export type ApiClient = {
     remove(id: string): Promise<ApiResult<{ id: string }>>;
   };
   health(): Promise<ApiResult<{ status: string }>>;
+  rag: {
+    chat(body: RagChatRequest): Promise<ApiResult<RagChatResponse>>;
+    summarize(documentIds: string[]): Promise<ApiResult<RagChatResponse>>;
+    insights(documentIds: string[]): Promise<ApiResult<RagChatResponse>>;
+  };
 };
 
 function readApiBaseUrl(): string {
@@ -70,6 +76,26 @@ export function createApiClient(baseUrl: string = readApiBaseUrl()): ApiClient {
         }),
     },
     health: () => request<{ status: string }>(baseUrl, "/health"),
+    rag: {
+      chat: (body) =>
+        request<RagChatResponse>(baseUrl, "/rag/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      summarize: (documentIds) =>
+        request<RagChatResponse>(baseUrl, "/rag/summary", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ documentIds } satisfies Pick<RagChatRequest, "documentIds">),
+        }),
+      insights: (documentIds) =>
+        request<RagChatResponse>(baseUrl, "/rag/insights", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ documentIds } satisfies Pick<RagChatRequest, "documentIds">),
+        }),
+    },
   };
 }
 

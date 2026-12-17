@@ -5,7 +5,7 @@ export const demonstrationDocuments: DocumentRecord[] = [
     id: "demo-field-notes",
     name: "Field notes.pdf",
     type: "pdf",
-    sizeBytes: 186_432,
+    sizeBytes: 851,
     uploadedAt: "2026-03-12T09:30:00.000Z",
     origin: "demonstration",
   },

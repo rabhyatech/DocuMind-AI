@@ -6,7 +6,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import samplePdfUrl from "../assets/field-notes-sample.pdf";
 import { demonstrationDocuments } from "../data/demonstrationDocuments.ts";
+import { DEMO_DOCUMENT_ID, SAMPLE_PDF_BYTE_LENGTH } from "../data/fieldNotesDemonstration.ts";
 import type { DocumentOrigin, DocumentRecord, NoteKind, UnsentNote } from "../types/documents.ts";
 
 export type ViewMode = "grid" | "list";
@@ -28,7 +30,7 @@ type LibraryContextValue = {
   removeDocument: (id: string) => void;
   open: (id: string) => void;
   close: () => void;
-  saveNote: (note: { kind: NoteKind; text: string }) => boolean;
+  saveNote: (note: { kind: NoteKind; text: string; documentId?: string | null }) => boolean;
 };
 
 const LibraryContext = createContext<LibraryContextValue | null>(null);
@@ -39,7 +41,11 @@ function isPdf(file: File): boolean {
 
 export function LibraryProvider({ children }: { children: ReactNode }) {
   const [documents, setDocuments] = useState<DocumentRecord[]>(() =>
-    demonstrationDocuments.map((document) => ({ ...document })),
+    demonstrationDocuments.map((document) =>
+      document.id === DEMO_DOCUMENT_ID
+        ? { ...document, sizeBytes: SAMPLE_PDF_BYTE_LENGTH, objectUrl: samplePdfUrl }
+        : { ...document },
+    ),
   );
   const [notes, setNotes] = useState<UnsentNote[]>([]);
   const [view, setView] = useState<ViewMode>("grid");
@@ -79,7 +85,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const removeDocument = useCallback((id: string) => {
     setDocuments((current) => {
       const target = current.find((document) => document.id === id);
-      if (target?.objectUrl) URL.revokeObjectURL(target.objectUrl);
+      if (target?.objectUrl?.startsWith("blob:")) URL.revokeObjectURL(target.objectUrl);
       return current.filter((document) => document.id !== id);
     });
     setOpenId((current) => (current === id ? null : current));
@@ -94,10 +100,11 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const saveNote = useCallback(
-    (note: { kind: NoteKind; text: string }) => {
+    (note: { kind: NoteKind; text: string; documentId?: string | null }) => {
       const text = note.text.trim();
       if (!text) return false;
-      const document = documents.find((item) => item.id === openId) ?? null;
+      const chosenId = note.documentId === undefined ? openId : note.documentId;
+      const document = documents.find((item) => item.id === chosenId) ?? null;
       const entry: UnsentNote = {
         id: crypto.randomUUID(),
         documentId: document?.id ?? null,
