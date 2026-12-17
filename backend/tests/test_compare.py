@@ -238,7 +238,7 @@ def test_compare_covers_later_pages_in_bounded_batches() -> None:
 
 
 def test_shared_marker_keeps_quotes_that_name_the_same_concept() -> None:
-    from app.services.compare import _grounded_differences, _grounded_shared, _marker_hit
+    from app.services.compare import Citation, Item, _grounded_differences, _grounded_shared, _marker_hit, _supported_pairs
 
     left_pages = {
         128: "Modern Java applications may prefer Thymeleaf over JSP. Servlet = Controller The PPT explains: Servlet = Controller A Servlet:",
@@ -266,16 +266,30 @@ def test_shared_marker_keeps_quotes_that_name_the_same_concept() -> None:
         assert item.citations[0].quote in left_pages[item.citations[0].page]
         assert item.citations[1].quote in right_pages[item.citations[1].page]
     differences = _grounded_differences("a", "Left.pdf", left_pages, "b", "Right.pdf", right_pages)
-    assert differences
-    joined = " ".join(item.text for item in differences)
-    assert "Thymeleaf" in joined
-    assert "JDBC" in joined
-    assert "BeanFactory" not in joined
-    assert "BufferedInputStream" not in joined
-    for item in differences:
-        assert "while" in item.text
-        assert item.citations[0].quote in left_pages[item.citations[0].page]
-        assert item.citations[1].quote in right_pages[item.citations[1].page]
+    assert differences == []
+    compatible = Item(
+        "The first note says modern Java applications may prefer Thymeleaf over JSP, while the second note works with JSP and Thymeleaf views.",
+        (
+            Citation("a", "Left.pdf", 128, "Modern Java applications may prefer Thymeleaf over JSP."),
+            Citation("b", "Right.pdf", 6, "Works with JSP and Thymeleaf views."),
+        ),
+    )
+    jdbc = Item(
+        "The first note closes the connection and releases JDBC resources, while the second note says Spring JDBC removes repeated JDBC code.",
+        (
+            Citation("a", "Left.pdf", 111, "Closes the connection and releases JDBC resources immediately."),
+            Citation("b", "Right.pdf", 6, "Spring JDBC: removes repeated JDBC code."),
+        ),
+    )
+    conflict = Item(
+        "The first note says a servlet is thread-safe, while the second note says a servlet is not thread-safe.",
+        (
+            Citation("a", "Left.pdf", 1, "A servlet is thread-safe and handles many requests."),
+            Citation("b", "Right.pdf", 1, "A servlet is not thread-safe and must not be shared."),
+        ),
+    )
+    assert _supported_pairs([compatible, jdbc], "difference") == []
+    assert _supported_pairs([conflict], "difference") == [conflict]
 
 
 def test_unique_claim_drops_a_class_missing_from_the_quote() -> None:

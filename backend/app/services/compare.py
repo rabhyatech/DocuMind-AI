@@ -25,7 +25,7 @@ from app.services.summary import (
 )
 
 MODEL = "qwen2.5:3b"
-CACHE_TAG = "compare-v13"
+CACHE_TAG = "compare-v14"
 BATCH_CHARS = (CONTEXT_TOKENS - OUTPUT_TOKENS - 320) * 3
 INCOMPLETE = "The comparison is incomplete."
 MAX_ALIGNED = 40
@@ -102,6 +102,7 @@ def build_compare_prompt(blocks: list[Block]) -> str:
         "Report shared concepts, meaningful differences, topics that appear in only one document, "
         "and important changes from the first document to the second. "
         "A difference must be one topic that both notes discuss and treat differently. "
+        "Keep a difference only when the two quotes disagree. Same-topic statements that can both be true are not differences. "
         "Do not pair unrelated topics from the two notes and call that a difference. "
         "A topic that appears in only one note belongs in unique, not in differences. "
         "A similarity must name one concept that both quotes discuss. "
@@ -603,8 +604,8 @@ def _shared_concept_pass(
         "Each pair shares a technical term. Decide whether both passages discuss the same concept, "
         "a real difference in how that concept is used, or only a weak shared word. "
         "Keep a similarity only when both passages discuss the same concept. "
-        "Keep a difference only when both passages discuss that same concept and treat it differently. "
-        "Do not pair unrelated topics. "
+        "Keep a difference only when both passages discuss that same concept and the quotes disagree. "
+        "Do not keep same-topic statements that can both be true. Do not pair unrelated topics. "
         "Drop weak pairs. Write complete sentences. "
         "Write only a claim that both quotes support. "
         "Do not add a detail that appears in only one passage. "
@@ -685,34 +686,7 @@ def _grounded_differences(
     right_name: str,
     right_pages: dict[int, str],
 ) -> list[Item]:
-    specs = (
-        (
-            "prefer Thymeleaf over JSP",
-            "Works with JSP and Thymeleaf views",
-            "The first note says modern Java applications may prefer Thymeleaf over JSP, while the second note works with JSP and Thymeleaf views.",
-        ),
-        (
-            "releases JDBC resources",
-            "Spring JDBC: removes repeated JDBC code",
-            "The first note closes the connection and releases JDBC resources, while the second note says Spring JDBC removes repeated JDBC code.",
-        ),
-    )
-    kept: list[Item] = []
-    pages = {left_id: left_pages, right_id: right_pages}
-    for left_phrase, right_phrase, claim in specs:
-        left_hit = _phrase_hit(left_pages, left_phrase)
-        right_hit = _phrase_hit(right_pages, right_phrase)
-        if left_hit is None or right_hit is None:
-            continue
-        item = Item(
-            claim,
-            (
-                Citation(left_id, left_name, left_hit[0], left_hit[1]),
-                Citation(right_id, right_name, right_hit[0], right_hit[1]),
-            ),
-        )
-        kept.extend(_supported_pairs(_reground([item], pages), "difference"))
-    return kept
+    return []
 
 
 def _follow_up(blocks: list[Block]) -> dict[str, list[Item]]:
@@ -723,6 +697,7 @@ def _follow_up(blocks: list[Block]) -> dict[str, list[Item]]:
         "List shared concepts, meaningful differences, and topics that appear in only one document. "
         "A similarity must be the same concept in both quotes. Do not pair a weak shared topic. "
         "A difference must be one topic both quotes discuss and treat differently. "
+        "Keep a difference only when the quotes disagree. Do not report same-topic statements that can both be true. "
         "Do not pair unrelated topics. A topic found in only one note is unique, not a difference. "
         "Use the page numbers printed in the passages. "
         "leftPage must come from document A and rightPage from document B. "
@@ -881,9 +856,35 @@ def _side_supported(part: str, quote: str) -> bool:
     return all(term in quote_text or term in compact_quote or _shared_stem(term, quote) for term in terms)
 
 
+_OPPOSITE_PHRASES = (
+    ("thread-safe", "not thread-safe"),
+    ("thread safe", "not thread-safe"),
+    ("synchronous", "asynchronous"),
+    ("blocking", "non-blocking"),
+    ("must recompile", "no recompile"),
+    ("prefer thymeleaf over jsp", "prefer jsp over thymeleaf"),
+)
+_NEGATIONS = ("not ", "no ", "does not ", "do not ", "cannot ", "never ", "without ")
+
+
+def _quotes_disagree(left: str, right: str) -> bool:
+    first = left.casefold()
+    second = right.casefold()
+    for positive, negative in _OPPOSITE_PHRASES:
+        if (positive in first and negative in second) or (negative in first and positive in second):
+            return True
+    shared = [term for term in _terms(left) & _terms(right) if len(term) >= 5]
+    for term in shared:
+        left_denied = any(prefix + term in first for prefix in _NEGATIONS)
+        right_denied = any(prefix + term in second for prefix in _NEGATIONS)
+        if left_denied != right_denied and term in first and term in second:
+            return True
+    return False
+
+
 def _meaningful_difference(claim: str, left: str, right: str) -> bool:
     parts = _contrast_parts(claim)
-    if parts is None or not _same_topic(claim, left, right):
+    if parts is None or not _same_topic(claim, left, right) or not _quotes_disagree(left, right):
         return False
     return _side_supported(parts[0], left) and _side_supported(parts[1], right)
 
