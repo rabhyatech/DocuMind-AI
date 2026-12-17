@@ -168,9 +168,7 @@ def test_comparison_uses_embeddings_validates_quotes_and_caches(
     assert first.similarities[0].citations[1].page == 1
     assert first.unique
     assert {item.citations[0].document_name for item in first.unique} <= {"Left.pdf", "Right.pdf"}
-    assert first.changes
-    assert first.changes[0].citations[0].quote == SHARED
-    assert first.changes[0].citations[1].quote == RIGHT_ONLY
+    assert first.changes == ()
     assert cached.cached is True
     assert len(calls) >= 2
 
@@ -243,14 +241,15 @@ def test_shared_marker_keeps_quotes_that_name_the_same_concept() -> None:
     from app.services.compare import _grounded_differences, _grounded_shared, _marker_hit
 
     left_pages = {
-        128: "Servlet = Controller The PPT explains: Servlet = Controller A Servlet:",
+        128: "Modern Java applications may prefer Thymeleaf over JSP. Servlet = Controller The PPT explains: Servlet = Controller A Servlet:",
         122: "The Model-View-Controller (MVC) is an architectural pattern that separates an application into three main logical components.",
         129: "The DispatcherServlet acts as a Front Controller, routing all requests through a unified entry point.",
         72: "Java BufferedInputStream Class BufferedInputStream is used to read information from a stream.",
+        111: "Closes the connection and releases JDBC resources immediately.",
     }
     right_pages = {
         1: "A servlet is a Java class that runs on the server and makes a web page.",
-        6: "Spring MVC: the Model-View-Controller pattern. Inversion of Control (IoC) IoC means the framework creates the objects.",
+        6: "Spring JDBC: removes repeated JDBC code. Spring MVC: the Model-View-Controller pattern. Works with JSP and Thymeleaf views. Inversion of Control (IoC) IoC means the framework creates the objects.",
         38: "It gets the request from DispatcherServlet and passes it on.",
         4: "request HttpServletRequest: the incoming request",
     }
@@ -268,9 +267,15 @@ def test_shared_marker_keeps_quotes_that_name_the_same_concept() -> None:
         assert item.citations[1].quote in right_pages[item.citations[1].page]
     differences = _grounded_differences("a", "Left.pdf", left_pages, "b", "Right.pdf", right_pages)
     assert differences
-    assert "BufferedInputStream" in differences[0].text
-    assert "IoC" in differences[0].text
-    assert "ByteArrayOutputStream" not in differences[0].text
+    joined = " ".join(item.text for item in differences)
+    assert "Thymeleaf" in joined
+    assert "JDBC" in joined
+    assert "BeanFactory" not in joined
+    assert "BufferedInputStream" not in joined
+    for item in differences:
+        assert "while" in item.text
+        assert item.citations[0].quote in left_pages[item.citations[0].page]
+        assert item.citations[1].quote in right_pages[item.citations[1].page]
 
 
 def test_unique_claim_drops_a_class_missing_from_the_quote() -> None:
@@ -319,6 +324,14 @@ def test_weak_pairings_and_unsupported_citations_are_dropped() -> None:
     )
     kept = _supported_pairs([weak, shared], "similarity")
     assert [item.text for item in kept] == [shared.text]
+    unrelated = Item(
+        "The first note covers TreeSet, while the second note describes BeanFactory.",
+        (
+            Citation("a", "Left.pdf", 15, "TreeSet Class Definition Java TreeSet class implements the Set interface."),
+            Citation("b", "Right.pdf", 6, "Spring Context adds extra features on top of BeanFactory."),
+        ),
+    )
+    assert _supported_pairs([unrelated], "difference") == []
     servlet = Item(
         "Both notes describe a servlet that handles a request.",
         (

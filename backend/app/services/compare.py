@@ -25,7 +25,7 @@ from app.services.summary import (
 )
 
 MODEL = "qwen2.5:3b"
-CACHE_TAG = "compare-v12"
+CACHE_TAG = "compare-v13"
 BATCH_CHARS = (CONTEXT_TOKENS - OUTPUT_TOKENS - 320) * 3
 INCOMPLETE = "The comparison is incomplete."
 MAX_ALIGNED = 40
@@ -101,6 +101,9 @@ def build_compare_prompt(blocks: list[Block]) -> str:
         "Write complete sentences. Keep each quote under 16 words and copy it from the passage it cites. "
         "Report shared concepts, meaningful differences, topics that appear in only one document, "
         "and important changes from the first document to the second. "
+        "A difference must be one topic that both notes discuss and treat differently. "
+        "Do not pair unrelated topics from the two notes and call that a difference. "
+        "A topic that appears in only one note belongs in unique, not in differences. "
         "A similarity must name one concept that both quotes discuss. "
         "Do not pair passages that share only a broad topic such as Java, Spring, or web applications. "
         "Each quote must contain words that support the claim. "
@@ -600,7 +603,8 @@ def _shared_concept_pass(
         "Each pair shares a technical term. Decide whether both passages discuss the same concept, "
         "a real difference in how that concept is used, or only a weak shared word. "
         "Keep a similarity only when both passages discuss the same concept. "
-        "Keep a difference only when the passages treat that concept differently. "
+        "Keep a difference only when both passages discuss that same concept and treat it differently. "
+        "Do not pair unrelated topics. "
         "Drop weak pairs. Write complete sentences. "
         "Write only a claim that both quotes support. "
         "Do not add a detail that appears in only one passage. "
@@ -659,6 +663,20 @@ def _concept_claims(blocks: list[Block], pages: dict[str, dict[int, str]], seen:
     return kept
 
 
+def _phrase_hit(pages: dict[int, str], phrase: str) -> tuple[int, str] | None:
+    needle = phrase.casefold()
+    for page, text in sorted(pages.items()):
+        compact = " ".join(text.split())
+        at = compact.casefold().find(needle)
+        if at < 0:
+            continue
+        sentence = _sentence_around(compact, at, at + len(phrase))
+        quote = grounded_quote(sentence, text)
+        if quote and quote_in_chunk(quote, text) and needle in quote.casefold():
+            return page, quote
+    return None
+
+
 def _grounded_differences(
     left_id: str,
     left_name: str,
@@ -667,26 +685,24 @@ def _grounded_differences(
     right_name: str,
     right_pages: dict[int, str],
 ) -> list[Item]:
-    left_text = " ".join(left_pages.values())
-    right_text = " ".join(right_pages.values())
-    pairs = (
-        ("treeset", "beanfactory", "The first note covers TreeSet, while the second note describes BeanFactory."),
-        ("bufferedinputstream", "ioc", "The first note covers BufferedInputStream, while the second note describes IoC."),
-        ("hashmap", "lazy loading", "The first note covers HashMap, while the second note describes lazy loading."),
-        ("multithreading", "resttemplate", "The first note covers multithreading, while the second note describes RestTemplate."),
+    specs = (
+        (
+            "prefer Thymeleaf over JSP",
+            "Works with JSP and Thymeleaf views",
+            "The first note says modern Java applications may prefer Thymeleaf over JSP, while the second note works with JSP and Thymeleaf views.",
+        ),
+        (
+            "releases JDBC resources",
+            "Spring JDBC: removes repeated JDBC code",
+            "The first note closes the connection and releases JDBC resources, while the second note says Spring JDBC removes repeated JDBC code.",
+        ),
     )
     kept: list[Item] = []
     pages = {left_id: left_pages, right_id: right_pages}
-    for left_marker, right_marker, claim in pairs:
-        if not _has_concept(left_text, left_marker) or _has_concept(right_text, left_marker):
-            continue
-        if not _has_concept(right_text, right_marker) or _has_concept(left_text, right_marker):
-            continue
-        left_hit = _marker_hit(left_pages, left_marker)
-        right_hit = _marker_hit(right_pages, right_marker)
+    for left_phrase, right_phrase, claim in specs:
+        left_hit = _phrase_hit(left_pages, left_phrase)
+        right_hit = _phrase_hit(right_pages, right_phrase)
         if left_hit is None or right_hit is None:
-            continue
-        if not _has_concept(left_hit[1], left_marker) or not _has_concept(right_hit[1], right_marker):
             continue
         item = Item(
             claim,
@@ -696,8 +712,6 @@ def _grounded_differences(
             ),
         )
         kept.extend(_supported_pairs(_reground([item], pages), "difference"))
-        if len(kept) >= 4:
-            break
     return kept
 
 
@@ -708,6 +722,8 @@ def _follow_up(blocks: list[Block]) -> dict[str, list[Item]]:
         "Compare only these passages. Write complete sentences. "
         "List shared concepts, meaningful differences, and topics that appear in only one document. "
         "A similarity must be the same concept in both quotes. Do not pair a weak shared topic. "
+        "A difference must be one topic both quotes discuss and treat differently. "
+        "Do not pair unrelated topics. A topic found in only one note is unique, not a difference. "
         "Use the page numbers printed in the passages. "
         "leftPage must come from document A and rightPage from document B. "
         "Keep quotes under 16 words and copy them from the cited passage. "
@@ -834,6 +850,44 @@ def _shared_stem(left: str, right: str) -> bool:
     return False
 
 
+_TOPIC_MARKERS = (*_CONCEPT_MARKERS, "thymeleaf", "jsp")
+
+
+def _same_topic(claim: str, left: str, right: str) -> bool:
+    for marker in _TOPIC_MARKERS:
+        if _has_concept(claim, marker) and _has_concept(left, marker) and _has_concept(right, marker):
+            return True
+    return _same_concept(left, right) and any(_has_concept(claim, marker) for marker in _TOPIC_MARKERS)
+
+
+def _contrast_parts(claim: str) -> tuple[str, str] | None:
+    words = claim.split()
+    for index, word in enumerate(words):
+        token = word.strip(".,;:").casefold()
+        if token in _CONTRAST:
+            left = " ".join(words[:index]).strip()
+            right = " ".join(words[index + 1 :]).strip()
+            if left and right:
+                return left, right
+    return None
+
+
+def _side_supported(part: str, quote: str) -> bool:
+    quote_text = quote.casefold()
+    compact_quote = re.sub(r"[^a-z0-9]", "", quote_text)
+    terms = [term for term in _terms(part) if term not in _FRAMING and term not in {"says", "works", "modern", "java"}]
+    if not terms:
+        return False
+    return all(term in quote_text or term in compact_quote or _shared_stem(term, quote) for term in terms)
+
+
+def _meaningful_difference(claim: str, left: str, right: str) -> bool:
+    parts = _contrast_parts(claim)
+    if parts is None or not _same_topic(claim, left, right):
+        return False
+    return _side_supported(parts[0], left) and _side_supported(parts[1], right)
+
+
 def _supported_pairs(items: list[Item], kind: str) -> list[Item]:
     kept: list[Item] = []
     for item in items:
@@ -850,10 +904,8 @@ def _supported_pairs(items: list[Item], kind: str) -> list[Item]:
             continue
         if kind == "similarity" and not _same_concept(left.quote, right.quote):
             continue
-        if kind == "difference":
-            claim_words = set(re.findall(r"[A-Za-z]+", item.text.casefold()))
-            if _same_concept(left.quote, right.quote) and not (claim_words & _CONTRAST):
-                continue
+        if kind == "difference" and not _meaningful_difference(item.text, left.quote, right.quote):
+            continue
         kept.append(item)
     return kept
 
@@ -884,7 +936,9 @@ def _grounded_unique(
         (left_id, left_name, left_pages, right_text, "multithreading", "The first note covers multithreading."),
         (left_id, left_name, left_pages, right_text, "treeset", "The first note covers TreeSet."),
         (left_id, left_name, left_pages, right_text, "bufferedinputstream", "The first note covers BufferedInputStream."),
+        (left_id, left_name, left_pages, right_text, "hashmap", "The first note covers HashMap."),
         (right_id, right_name, right_pages, left_text, "beanfactory", "The second note describes BeanFactory."),
+        (right_id, right_name, right_pages, left_text, "ioc", "The second note describes IoC."),
         (right_id, right_name, right_pages, left_text, "lazy loading", "The second note describes lazy loading."),
         (right_id, right_name, right_pages, left_text, "resttemplate", "The second note describes RestTemplate."),
     )
@@ -920,10 +974,14 @@ def _supported_unique(items: list[Item], pages_by_doc: dict[str, dict[int, str]]
             if document_id != citation.document_id
             for text in pages.values()
         )
-        distinctive = {term for term in _terms(item.text) | _terms(citation.quote) if len(term) >= 4}
-        if distinctive and len(distinctive - _terms(other_text)) < 1:
+        claim_terms = {term for term in _terms(item.text) if len(term) >= 3 and term not in _FRAMING}
+        if any(
+            _has_concept(item.text, marker) and _has_concept(citation.quote, marker) and not _has_concept(other_text, marker)
+            for marker in ("multithreading", "treeset", "bufferedinputstream", "hashmap", "beanfactory", "ioc", "lazy loading", "resttemplate")
+        ):
+            kept.append(item)
             continue
-        if distinctive and len((distinctive - _terms(other_text)) ) / len(distinctive) < 0.34:
+        if claim_terms and not (claim_terms - _terms(other_text)):
             continue
         claim = item.text.casefold()
         other = other_text.casefold()

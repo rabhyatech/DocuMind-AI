@@ -224,13 +224,17 @@ function CompareSections({
     <div className="grid gap-5">
       {SECTIONS.map(([key, title]) => {
         const items = result[key];
-        if (items.length === 0) return null;
+        if (items.length === 0 && key !== "differences") return null;
         return (
           <section key={key} className="grid gap-2">
             <h2 className="text-sm font-medium">{title}</h2>
-            {items.map((item) => (
-              <ComparePoint key={`${key}-${item.text}`} item={item} onOpenPage={onOpenPage} />
-            ))}
+            {items.length === 0 ? (
+              <p className="text-sm leading-6 text-ink/65">No grounded difference was found between these two documents.</p>
+            ) : (
+              items.map((item) => (
+                <ComparePoint key={`${key}-${item.text}`} item={item} onOpenPage={onOpenPage} />
+              ))
+            )}
           </section>
         );
       })}
