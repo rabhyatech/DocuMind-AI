@@ -1,27 +1,39 @@
-import { FinalCta } from "./components/FinalCta.tsx";
-import { FeatureGrid } from "./components/FeatureGrid.tsx";
-import { Hero } from "./components/Hero.tsx";
-import { HowItWorks } from "./components/HowItWorks.tsx";
-import { ProductPreview } from "./components/ProductPreview.tsx";
-import { SiteFooter } from "./components/SiteFooter.tsx";
-import { SiteNav } from "./components/SiteNav.tsx";
-import { UseCases } from "./components/UseCases.tsx";
+import { BrowserRouter, Route, Routes } from "react-router";
+import { LandingPage } from "./pages/LandingPage.tsx";
+import { ComparePage } from "./pages/dashboard/ComparePage.tsx";
+import { DashboardLayout } from "./pages/dashboard/DashboardLayout.tsx";
+import { DocumentsPage } from "./pages/dashboard/DocumentsPage.tsx";
+import { HistoryPage } from "./pages/dashboard/HistoryPage.tsx";
+import { OverviewPage } from "./pages/dashboard/OverviewPage.tsx";
+import { SettingsPage } from "./pages/dashboard/SettingsPage.tsx";
+import { WorkspacePage } from "./pages/dashboard/WorkspacePage.tsx";
+import { DashboardUiProvider } from "./state/DashboardUiProvider.tsx";
+import { LibraryProvider } from "./state/LibraryProvider.tsx";
 
-function App() {
+function DashboardRoute() {
   return (
-    <div id="top" className="min-h-screen bg-canvas text-ink">
-      <SiteNav />
-      <main>
-        <Hero />
-        <ProductPreview />
-        <FeatureGrid />
-        <HowItWorks />
-        <UseCases />
-        <FinalCta />
-      </main>
-      <SiteFooter />
-    </div>
+    <LibraryProvider>
+      <DashboardUiProvider>
+        <DashboardLayout />
+      </DashboardUiProvider>
+    </LibraryProvider>
   );
 }
 
-export default App;
+export default function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/dashboard" element={<DashboardRoute />}>
+          <Route index element={<OverviewPage />} />
+          <Route path="documents" element={<DocumentsPage />} />
+          <Route path="workspace" element={<WorkspacePage />} />
+          <Route path="compare" element={<ComparePage />} />
+          <Route path="history" element={<HistoryPage />} />
+          <Route path="settings" element={<SettingsPage />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
+  );
+}

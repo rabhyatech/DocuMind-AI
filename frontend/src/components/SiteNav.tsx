@@ -9,7 +9,7 @@ export function SiteNav() {
         <a href="#top" className="rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">
           <Logo />
         </a>
-        <ButtonLink href="#start">Get Started</ButtonLink>
+        <ButtonLink to="/dashboard">Get Started</ButtonLink>
       </PageContainer>
     </header>
   );

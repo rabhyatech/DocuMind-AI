@@ -19,7 +19,7 @@ export function Hero() {
             include the source citations they came from.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <ButtonLink href="#features">Start Exploring</ButtonLink>
+            <ButtonLink to="/dashboard">Start Exploring</ButtonLink>
             <ButtonLink href="#demo" variant="secondary">
               View Demo
             </ButtonLink>
