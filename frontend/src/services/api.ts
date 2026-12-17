@@ -1,5 +1,5 @@
 import type { ApiDocument } from "../types/documents.ts";
-import type { DocumentBrief, RagChatRequest, RagChatResponse } from "../types/rag.ts";
+import type { CompareResult, DocumentBrief, RagChatRequest, RagChatResponse } from "../types/rag.ts";
 
 export type UploadFileError = {
   filename: string;
@@ -32,6 +32,7 @@ export type ApiClient = {
     chat(body: RagChatRequest): Promise<ApiResult<RagChatResponse>>;
     summarize(documentId: string, regenerate?: boolean): Promise<ApiResult<DocumentBrief>>;
     insights(documentId: string, regenerate?: boolean): Promise<ApiResult<DocumentBrief>>;
+    compare(leftId: string, rightId: string, regenerate?: boolean): Promise<ApiResult<CompareResult>>;
   };
 };
 
@@ -132,6 +133,12 @@ export function createApiClient(baseUrl: string = readApiBaseUrl()): ApiClient {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ documentId, regenerate }),
+        }),
+      compare: (leftId, rightId, regenerate = false) =>
+        request<CompareResult>(baseUrl, "/api/compare", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ leftId, rightId, regenerate }),
         }),
     },
   };

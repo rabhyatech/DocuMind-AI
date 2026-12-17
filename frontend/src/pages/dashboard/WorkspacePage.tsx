@@ -35,8 +35,16 @@ export function WorkspacePage() {
   useEffect(() => {
     if (synced.current) return;
     synced.current = true;
+    const requested = params.get("document");
+    const requestedPage = Number(params.get("page"));
+    if (requested) {
+      adoptDocument(requested);
+      if (Number.isFinite(requestedPage) && requestedPage > 0) setPage(requestedPage);
+      setPanelOpen(true);
+      return;
+    }
     if (openDocument) adoptDocument(openDocument.id);
-  }, [adoptDocument, openDocument]);
+  }, [adoptDocument, openDocument, params, setPage, setPanelOpen]);
 
   function setTab(next: WorkspaceTab) {
     if (next === "chat") {

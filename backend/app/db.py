@@ -51,6 +51,19 @@ CREATE TABLE IF NOT EXISTS document_briefs (
     created_at TEXT NOT NULL,
     FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS document_comparisons (
+    left_id TEXT NOT NULL,
+    right_id TEXT NOT NULL,
+    source_hash TEXT NOT NULL,
+    model TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (left_id, right_id),
+    FOREIGN KEY (left_id) REFERENCES documents(id) ON DELETE CASCADE,
+    FOREIGN KEY (right_id) REFERENCES documents(id) ON DELETE CASCADE
+);
 """
 
 
