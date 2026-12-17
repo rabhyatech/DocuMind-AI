@@ -13,9 +13,10 @@ Reading a long PDF to answer one question, write a summary, or see what changed 
 - Upload a PDF, extract page text, and store the file, pages, and overlapping chunks in SQLite.
 - Embed chunks locally and retrieve the closest passages for a question.
 - Chat with selected PDFs through Ollama. Answers keep only citations that match the retrieved text.
-- Summarize one PDF and list key insights, in batches that fit the model context. A later batch failure is labeled incomplete and the earlier text is kept.
-- Compare two ready PDFs: similarities, differences, unique information, and important changes, with citations from both files.
-- Save conversations in SQLite. Create, reopen, rename, and delete them. Titles come from the first question. They remain after a refresh and an API restart. A deleted PDF stays named on the citation and is marked missing.
+- Summarize one PDF in page batches that cover the extractable document, then write an overview, major topics, structured sections, and takeaways with page citations. Saved summaries from the earlier pipeline are ignored and rebuilt.
+- List key insights as distinct concepts and takeaways, dropping repeated quotes and incomplete sentences. The page shows whether the text was generated now or loaded from an earlier local result.
+- Compare two ready PDFs from their local summaries, in bounded batches. The page shows progress. A failed generation returns an error and does not invent a comparison. A finished result is labeled as generated or saved local AI output.
+- Save conversations in SQLite. Chat History is one list with reopen, rename, delete, timestamps, and document names. The same saved chats are not listed a second time under a separate Workspace conversations heading. Workspace still has its own history panel for the open chat.
 - Field notes.pdf is a built-in demonstration. Its suggested questions do not call a model.
 - Empty, scanned, and encrypted PDFs are stored with a status instead of invented text. A file that is not a PDF is rejected.
 
@@ -84,7 +85,7 @@ flowchart TD
   top --> prompt --> model --> cites
 ```
 
-Summary and comparison do not send the whole PDF in one request. Pages are grouped so the prompt and the reserved output fit a 4096-token context. If a later batch fails after some text is already accepted, the result is labeled incomplete. If the first batch fails, nothing is invented.
+Summary reads every extractable page in batches that fit a 4096-token context, writes a short note for each batch, then asks the model for a final overview. Comparison uses those summaries so both PDFs can be covered without sending every chunk in one prompt. If a later batch fails after some text is already accepted, the result is labeled incomplete. If generation fails before any usable text is kept, the API returns an error status and the page does not invent a result. A truncated model reply is repaired only when the kept JSON objects still parse; otherwise nothing is shown as a comparison.
 
 Chat retrieves the top 5 chunks by cosine similarity of normalized embeddings. If Ollama is down, the API returns those passages with status `ollama_down`.
 
@@ -172,8 +173,10 @@ The upload limit is 20 MB per file in code. The database directory defaults to `
 | POST | `/api/retrieve` | Top passages for a query and document ids. |
 | POST | `/api/chat` | Answer from retrieved passages. |
 | POST | `/api/summary` | Summarize one document. |
+| GET | `/api/summary/progress` | Current summary step for one document. |
 | POST | `/api/insights` | Concepts and takeaways for one document. |
 | POST | `/api/compare` | Compare two documents. |
+| GET | `/api/compare/progress` | Current comparison step for two documents. |
 | GET | `/api/conversations` | Saved chats, newest first. |
 | POST | `/api/conversations` | Create a chat. |
 | GET | `/api/conversations/{id}` | One chat with messages and citations. |
@@ -186,10 +189,14 @@ The upload limit is 20 MB per file in code. The database directory defaults to `
 From `backend/`, with the virtualenv active:
 
 ```bash
-pytest -q
+PYTHONPATH=. pytest -q
 ```
 
-The suite uses temporary databases. It does not need a live Gemini key. Chat, summary, and comparison tests stub the model. They cover upload, extraction, storage, deletion, invalid and empty PDFs, scanned and encrypted PDFs, retrieval, citation checks, out-of-context answers, Ollama-down passages, bounded summary batches, incomplete summary and comparison labels, and chat history across a new API client.
+From `backend/`, `PYTHONPATH=.` is required if `pytest` cannot import `app`.
+
+The suite uses temporary databases. It does not need a live Gemini key. Chat, summary, and comparison tests stub the model. They cover upload, extraction, storage, deletion, invalid and empty PDFs, scanned and encrypted PDFs, retrieval, citation checks, out-of-context answers, Ollama-down passages, bounded summary batches, incomplete summary and comparison labels, truncated JSON repair, insight de-duplication, later-page comparison coverage, and chat history across a new API client.
+
+A live check on this computer used `JAVA_UNIT2.pdf` (143 pages) and `Java_Unit3_Notes.pdf` (55 pages). The 55-page summary cited pages 3, 8, 17, 22, 31, 37, 42, and 53. The 143-page summary cited pages 1, 17, 40, 72, 124, and 131. Both summaries returned complete sentences, an overview, major topics, structured sections, and short takeaways. Key insights were distinct from the section paragraphs and cited later pages as well as early pages. Comparison of those two files returned status `ready` with source `generated`. All 20 comparison citations matched text on the cited page. Pairing quality is limited by the 3B local model: some compared passages share only a weak topic, and this comparison returned no important-changes items.
 
 No screenshots were captured for this README.
 
@@ -199,6 +206,8 @@ No screenshots were captured for this README.
 - Data stays in `backend/data/` on that computer. Copying the project without that folder does not copy the PDFs or the chats.
 - Scanned pages are not read. There is no OCR.
 - The answer model context used by summary and comparison is 4096 tokens. A long PDF is processed in batches. An incomplete label means a later batch did not finish.
+- `qwen2.5:3b` can miss a relationship or pair two passages that share only a weak topic. Citations are kept only when the quote is on the cited page.
+- A long comparison or summary can take several minutes because each batch is a separate local generation.
 - Chat sees the top 5 retrieved chunks, not every page.
 - Field notes.pdf answers are scripted. Other text on that demonstration file is stored as a note and is not sent to Ollama.
 - Gemini and Supabase settings are present and unused in the default setup.

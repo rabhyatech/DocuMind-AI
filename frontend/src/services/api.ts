@@ -1,6 +1,6 @@
 import type { ConversationMessage, SavedConversation } from "../types/conversation.ts";
 import type { ApiDocument } from "../types/documents.ts";
-import type { CompareResult, DocumentBrief, RagChatRequest, RagChatResponse } from "../types/rag.ts";
+import type { CompareResult, DocumentBrief, JobProgress, RagChatRequest, RagChatResponse } from "../types/rag.ts";
 
 export type UploadFileError = {
   filename: string;
@@ -49,6 +49,8 @@ export type ApiClient = {
     summarize(documentId: string, regenerate?: boolean): Promise<ApiResult<DocumentBrief>>;
     insights(documentId: string, regenerate?: boolean): Promise<ApiResult<DocumentBrief>>;
     compare(leftId: string, rightId: string, regenerate?: boolean): Promise<ApiResult<CompareResult>>;
+    compareProgress(leftId: string, rightId: string): Promise<ApiResult<JobProgress>>;
+    summaryProgress(documentId: string): Promise<ApiResult<JobProgress>>;
   };
 };
 
@@ -178,6 +180,13 @@ export function createApiClient(baseUrl: string = readApiBaseUrl()): ApiClient {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ leftId, rightId, regenerate }),
         }),
+      compareProgress: (leftId, rightId) =>
+        request<JobProgress>(
+          baseUrl,
+          `/api/compare/progress?leftId=${encodeURIComponent(leftId)}&rightId=${encodeURIComponent(rightId)}`,
+        ),
+      summaryProgress: (documentId) =>
+        request<JobProgress>(baseUrl, `/api/summary/progress?documentId=${encodeURIComponent(documentId)}`),
     },
   };
 }

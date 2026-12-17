@@ -292,6 +292,16 @@ def test_answer_text_in_the_passage_is_cited_when_the_model_omits_citations(
     assert result.citations[0].quote.casefold() in CHUNK.casefold()
 
 
+def test_grounded_quote_drops_punctuation_that_is_not_on_the_page() -> None:
+    from app.services.chat import grounded_quote, quote_in_chunk
+
+    page = 'System.out.println("TailSet: "+set.tailSet("C"));'
+    quote = grounded_quote('tailSet("C");', page)
+    assert quote
+    assert quote_in_chunk(quote, page)
+    assert quote != 'tailSet("C");'
+
+
 def test_citation_quote_keeps_only_words_present_in_the_passage(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_hits(monkeypatch, [_hit()])
     monkeypatch.setattr("app.services.chat.dotenv_value", _settings())

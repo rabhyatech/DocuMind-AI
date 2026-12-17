@@ -6,10 +6,22 @@ import type { DocumentBrief as BriefPayload } from "../../types/rag.ts";
 import { CitationCard } from "./CitationCard.tsx";
 import { MarkdownView } from "./MarkdownView.tsx";
 
-const NOTICE: Record<Exclude<BriefPayload["status"], "ready" | "incomplete">, string> = {
-  empty: "This PDF has no extractable text. Nothing was generated.",
-  ollama_down: "Local AI is unavailable. No summary was generated.",
-  not_in_notes: "The notes do not contain enough text to summarize.",
+const NOTICE: Record<
+  "summary" | "insights",
+  Record<Exclude<BriefPayload["status"], "ready" | "incomplete">, string>
+> = {
+  summary: {
+    empty: "This PDF has no extractable text. Nothing was generated.",
+    ollama_down: "Local AI is unavailable. No summary was generated.",
+    generation_failed: "Local AI could not finish this result. Nothing was generated.",
+    not_in_notes: "The notes do not contain enough text to summarize.",
+  },
+  insights: {
+    empty: "This PDF has no extractable text. No insights were generated.",
+    ollama_down: "Local AI is unavailable. No insights were generated.",
+    generation_failed: "Local AI could not finish this result. No insights were generated.",
+    not_in_notes: "The notes do not contain enough text for insights.",
+  },
 };
 
 export function DocumentBrief({
@@ -21,34 +33,47 @@ export function DocumentBrief({
   kind: "summary" | "insights";
   onOpenPage: (citation: SourceCitation) => void;
 }) {
-  const [phase, setPhase] = useState<{ kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; brief: BriefPayload }>(
-    { kind: "loading" },
-  );
+  const [phase, setPhase] = useState<
+    { kind: "loading"; message: string } | { kind: "error"; message: string } | { kind: "ready"; brief: BriefPayload }
+  >({ kind: "loading", message: kind === "summary" ? "Summarizing the selected PDF" : "Finding key insights" });
   const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle");
 
   useEffect(() => {
     let active = true;
-    setPhase({ kind: "loading" });
+    setPhase({
+      kind: "loading",
+      message: kind === "summary" ? "Summarizing the selected PDF" : "Finding key insights",
+    });
     setCopyState("idle");
+    const timer = window.setInterval(() => {
+      void api.rag.summaryProgress(documentId).then((progress) => {
+        if (!active || !progress.ok || !progress.data.message) return;
+        setPhase((current) => (current.kind === "loading" ? { kind: "loading", message: progress.data.message } : current));
+      });
+    }, 1000);
     void load(false).then((next) => {
       if (active) setPhase(next);
     });
     return () => {
       active = false;
+      window.clearInterval(timer);
     };
 
     async function load(regenerate: boolean) {
       const result = kind === "summary" ? await api.rag.summarize(documentId, regenerate) : await api.rag.insights(documentId, regenerate);
       if (!result.ok) return { kind: "error" as const, message: result.message };
       const notice =
-        result.data.status === "ready" || result.data.status === "incomplete" ? undefined : NOTICE[result.data.status];
+        result.data.status === "ready" || result.data.status === "incomplete" ? undefined : NOTICE[kind][result.data.status];
       if (notice) return { kind: "error" as const, message: notice };
       return { kind: "ready" as const, brief: result.data };
     }
   }, [documentId, kind]);
 
   async function regenerate() {
-    setPhase({ kind: "loading" });
+    setPhase({
+      kind: "loading",
+      message: kind === "summary" ? "Summarizing the selected PDF" : "Finding key insights",
+    });
     setCopyState("idle");
     const result = kind === "summary" ? await api.rag.summarize(documentId, true) : await api.rag.insights(documentId, true);
     if (!result.ok) {
@@ -56,7 +81,7 @@ export function DocumentBrief({
       return;
     }
     const notice =
-      result.data.status === "ready" || result.data.status === "incomplete" ? undefined : NOTICE[result.data.status];
+      result.data.status === "ready" || result.data.status === "incomplete" ? undefined : NOTICE[kind][result.data.status];
     setPhase(notice ? { kind: "error", message: notice } : { kind: "ready", brief: result.data });
   }
 
@@ -102,7 +127,7 @@ export function DocumentBrief({
       </div>
       {phase.kind === "loading" ? (
         <p className="mt-3 text-sm text-ink/55" role="status">
-          {loadingLabel}
+          {phase.message || loadingLabel}
         </p>
       ) : null}
       {phase.kind === "error" ? (
@@ -112,6 +137,11 @@ export function DocumentBrief({
       ) : null}
       {phase.kind === "ready" ? (
         <>
+          <p className="mt-3 text-sm leading-6 text-ink/65">
+            {phase.brief.cached || phase.brief.source === "cached"
+              ? "Showing a saved result generated earlier with local AI."
+              : "Generated with local AI from the selected PDF."}
+          </p>
           <div className="mt-3">
             <MarkdownView markdown={phase.brief.markdown} />
           </div>

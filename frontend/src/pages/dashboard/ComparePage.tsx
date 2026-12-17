@@ -68,7 +68,10 @@ export function ComparePage() {
   const [leftId, setLeftId] = useState<string | null>(null);
   const [rightId, setRightId] = useState<string | null>(null);
   const [phase, setPhase] = useState<
-    { kind: "idle" } | { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; result: CompareResult }
+    | { kind: "idle" }
+    | { kind: "loading"; message: string }
+    | { kind: "error"; message: string }
+    | { kind: "ready"; result: CompareResult }
   >({ kind: "idle" });
   const left = documents.find((document) => document.id === leftId) ?? null;
   const right = documents.find((document) => document.id === rightId) ?? null;
@@ -83,14 +86,29 @@ export function ComparePage() {
 
   async function run(regenerate: boolean) {
     if (!left || !right || left.id === right.id) return;
-    setPhase({ kind: "loading" });
+    setPhase({ kind: "loading", message: "Comparing the selected PDFs" });
+    const timer = window.setInterval(() => {
+      void api.rag.compareProgress(left.id, right.id).then((progress) => {
+        if (progress.ok && progress.data.message) {
+          setPhase((current) => (current.kind === "loading" ? { kind: "loading", message: progress.data.message } : current));
+        }
+      });
+    }, 1000);
     const result = await api.rag.compare(left.id, right.id, regenerate);
+    window.clearInterval(timer);
     if (!result.ok) {
       setPhase({ kind: "error", message: result.message });
       return;
     }
     if (result.data.status === "ollama_down") {
       setPhase({ kind: "error", message: "Local AI is unavailable. No comparison was generated." });
+      return;
+    }
+    if (result.data.status === "generation_failed") {
+      setPhase({
+        kind: "error",
+        message: "Local AI could not finish a comparison. No comparison was generated.",
+      });
       return;
     }
     if (result.data.status === "empty") {
@@ -165,7 +183,7 @@ export function ComparePage() {
                 </div>
                 {phase.kind === "loading" ? (
                   <p className="text-sm text-ink/55" role="status">
-                    Comparing the selected PDFs
+                    {phase.message}
                   </p>
                 ) : null}
                 {phase.kind === "error" ? (
@@ -176,6 +194,13 @@ export function ComparePage() {
                 {phase.kind === "ready" && phase.result.status === "incomplete" ? (
                   <p className="rounded-xl border border-ink/10 px-3 py-2 text-sm leading-6 text-ink/70" role="alert">
                     {phase.result.message || "The comparison is incomplete."}
+                  </p>
+                ) : null}
+                {phase.kind === "ready" ? (
+                  <p className="text-sm leading-6 text-ink/65">
+                    {phase.result.cached || phase.result.source === "cached"
+                      ? "Showing a saved comparison generated earlier with local AI."
+                      : "Generated with local AI from both PDFs."}
                   </p>
                 ) : null}
                 {phase.kind === "ready" ? <CompareSections result={phase.result} onOpenPage={openCitation} /> : null}

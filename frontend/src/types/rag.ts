@@ -32,9 +32,10 @@ export type CompareItem = {
 };
 
 export type CompareResult = {
-  status: "ready" | "incomplete" | "empty" | "ollama_down" | "not_in_notes";
+  status: "ready" | "incomplete" | "empty" | "ollama_down" | "generation_failed" | "not_in_notes";
   cached: boolean;
   message: string;
+  source?: "generated" | "cached" | "none";
   similarities: CompareItem[];
   differences: CompareItem[];
   unique: CompareItem[];
@@ -44,8 +45,16 @@ export type CompareResult = {
 export type DocumentBrief = {
   markdown: string;
   citations: RagCitation[];
-  status: "ready" | "incomplete" | "empty" | "ollama_down" | "not_in_notes";
+  status: "ready" | "incomplete" | "empty" | "ollama_down" | "generation_failed" | "not_in_notes";
   cached: boolean;
+  source?: "generated" | "cached" | "none";
+};
+
+export type JobProgress = {
+  message: string;
+  current: number;
+  total: number;
+  done: boolean;
 };
 
 export type RagChatResponse = {

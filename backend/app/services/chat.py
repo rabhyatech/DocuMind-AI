@@ -191,7 +191,37 @@ def grounded_quote(quote: str, chunk: str) -> str:
         clipped = clipped.rsplit(" ", 1)[0]
     if len(clipped) < 12 or clipped not in haystack:
         return ""
-    return " ".join(compact.split()[: len(clipped.split())])
+    rebuilt = " ".join(compact.split()[: len(clipped.split())])
+    if quote_in_chunk(rebuilt, chunk):
+        return rebuilt
+    return _span_in_chunk(clipped, chunk)
+
+
+def _span_in_chunk(normalized_needle: str, chunk: str) -> str:
+    compact_chars: list[str] = []
+    origin: list[int] = []
+    previous_space = True
+    for index, char in enumerate(chunk):
+        if char.isspace():
+            if not previous_space and compact_chars:
+                compact_chars.append(" ")
+                origin.append(index)
+            previous_space = True
+            continue
+        compact_chars.append(char)
+        origin.append(index)
+        previous_space = False
+    if compact_chars and compact_chars[-1] == " ":
+        compact_chars.pop()
+        origin.pop()
+    haystack = "".join(compact_chars).casefold()
+    start = haystack.find(normalized_needle)
+    if start < 0 or start + len(normalized_needle) - 1 >= len(origin):
+        return ""
+    recovered = " ".join(chunk[origin[start] : origin[start + len(normalized_needle) - 1] + 1].split())
+    if quote_in_chunk(recovered, chunk):
+        return recovered
+    return ""
 
 
 def _passage_quote(text: str) -> str:
