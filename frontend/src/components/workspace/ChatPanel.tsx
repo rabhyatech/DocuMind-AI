@@ -19,6 +19,7 @@ const FALLBACK_NOTICE: Partial<Record<RagChatStatus, string>> = {
   missing_key: "The Gemini API key is missing. Showing retrieved passages instead of an answer.",
   network: "The model could not be reached. Showing retrieved passages instead of an answer.",
   quota: "The Gemini quota was reached. Showing retrieved passages instead of an answer.",
+  ollama_down: "Local AI is unavailable. Showing retrieved passages instead of an answer.",
 };
 
 function makeMessage(role: ConversationMessage["role"], markdown: string, citations: SourceCitation[] = []): ConversationMessage {
@@ -48,6 +49,7 @@ export function ChatPanel({
     kind: "idle",
   });
   const [loadingLabel, setLoadingLabel] = useState("Loading demonstration reply");
+  const [provider, setProvider] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<number | null>(null);
 
@@ -73,7 +75,7 @@ export function ChatPanel({
     rememberQuestion(text);
     appendMessages([makeMessage("user", text)]);
     setDraft("");
-    setLoadingLabel("Reading the selected notes");
+    setLoadingLabel("Asking Local AI");
     setStatus({ kind: "loading" });
     const result = await api.rag.chat({ documentIds, message: text, mode: "chat" });
     if (!result.ok) {
@@ -93,6 +95,7 @@ export function ChatPanel({
       quote: citation.quote,
     }));
     appendMessages([makeMessage("assistant", result.data.markdown, citations)]);
+    setProvider(result.data.source ?? "");
     const notice = result.data.status ? FALLBACK_NOTICE[result.data.status] : undefined;
     setStatus(notice ? { kind: "error", message: notice } : { kind: "idle" });
   }
@@ -197,7 +200,7 @@ export function ChatPanel({
                 showSuggestions
                   ? "Field notes.pdf has two scripted demonstration replies. Other text is kept here and is not sent to a model."
                   : hasRealDocuments
-                    ? "A question is answered from the selected documents. If the model cannot be called, the retrieved passages are shown instead."
+                    ? "Local AI answers from the selected documents. If Local AI cannot be reached, the retrieved passages are shown instead."
                     : "No model is connected for this selection. A message stays in the conversation as a note, without an answer or citation."
               }
             />
@@ -238,6 +241,11 @@ export function ChatPanel({
           )
         ) : null}
 
+        {tab === "chat" && hasRealDocuments && provider !== "gemini" ? (
+          <p className="mt-3 text-xs font-medium tracking-wide text-ink/45" role="status">
+            Local AI
+          </p>
+        ) : null}
         {status.kind === "loading" ? (
           <p className="mt-3 text-sm text-ink/55" role="status">
             {loadingLabel}

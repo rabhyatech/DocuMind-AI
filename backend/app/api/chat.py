@@ -24,6 +24,7 @@ class ChatResponse(BaseModel):
     citations: list[ChatCitationOut]
     insights: list[dict[str, str]] = []
     status: str
+    source: str = ""
 
 
 def _response(result: ChatResult) -> ChatResponse:
@@ -39,6 +40,7 @@ def _response(result: ChatResult) -> ChatResponse:
             for item in result.citations
         ],
         status=result.status,
+        source=result.source,
     )
 
 

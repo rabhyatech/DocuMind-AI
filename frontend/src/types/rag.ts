@@ -17,11 +17,12 @@ export type RagChatRequest = {
   mode: RagMode;
 };
 
-export type RagChatStatus = "answered" | "not_in_notes" | "missing_key" | "network" | "quota";
+export type RagChatStatus = "answered" | "not_in_notes" | "missing_key" | "network" | "quota" | "ollama_down";
 
 export type RagChatResponse = {
   markdown: string;
   citations: RagCitation[];
   insights: RagInsight[];
   status?: RagChatStatus;
+  source?: string;
 };
