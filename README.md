@@ -15,7 +15,7 @@ Reading a long PDF to answer one question, write a summary, or see what changed 
 - Chat with selected PDFs through Ollama. Answers keep only citations that match the retrieved text.
 - Summarize one PDF in page batches that cover the extractable document, then write an overview, major topics, structured sections, and takeaways with page citations. Saved summaries from the earlier pipeline are ignored and rebuilt.
 - List key insights as distinct concepts and takeaways, dropping repeated quotes and incomplete sentences. The page shows whether the text was generated now or loaded from an earlier local result.
-- Compare two ready PDFs from their local summaries, in bounded batches. The page shows progress. A failed generation returns an error and does not invent a comparison. A finished result is labeled as generated or saved local AI output.
+- Compare two ready PDFs from their local summaries, in bounded batches. The page shows progress. A shared concept is kept only when both cited quotes support that same concept. A unique claim is dropped when its quote does not support the class or topic it names. A failed generation returns an error and does not invent a comparison. A finished result is labeled as generated or saved local AI output.
 - Save conversations in SQLite. Chat History is one list with reopen, rename, delete, timestamps, and document names. The same saved chats are not listed a second time under a separate Workspace conversations heading. Workspace still has its own history panel for the open chat.
 - Field notes.pdf is a built-in demonstration. Its suggested questions do not call a model.
 - Empty, scanned, and encrypted PDFs are stored with a status instead of invented text. A file that is not a PDF is rejected.
@@ -194,9 +194,11 @@ PYTHONPATH=. pytest -q
 
 From `backend/`, `PYTHONPATH=.` is required if `pytest` cannot import `app`.
 
-The suite uses temporary databases. It does not need a live Gemini key. Chat, summary, and comparison tests stub the model. They cover upload, extraction, storage, deletion, invalid and empty PDFs, scanned and encrypted PDFs, retrieval, citation checks, out-of-context answers, Ollama-down passages, bounded summary batches, incomplete summary and comparison labels, truncated JSON repair, insight de-duplication, later-page comparison coverage, and chat history across a new API client.
+The suite uses temporary databases. It does not need a live Gemini key. Chat, summary, and comparison tests stub the model. They cover upload, extraction, storage, deletion, invalid and empty PDFs, scanned and encrypted PDFs, retrieval, citation checks, out-of-context answers, Ollama-down passages, bounded summary batches, incomplete summary and comparison labels, truncated JSON repair, insight de-duplication, later-page comparison coverage, shared-concept quotes, dropped unique claims that name a missing class, and chat history across a new API client.
 
-A live check on this computer used `JAVA_UNIT2.pdf` (143 pages) and `Java_Unit3_Notes.pdf` (55 pages). The 55-page summary cited pages 3, 8, 17, 22, 31, 37, 42, and 53. The 143-page summary cited pages 1, 17, 40, 72, 124, and 131. Both summaries returned complete sentences, an overview, major topics, structured sections, and short takeaways. Key insights were distinct from the section paragraphs and cited later pages as well as early pages. Comparison of those two files returned status `ready` with source `generated`. All 20 comparison citations matched text on the cited page. Pairing quality is limited by the 3B local model: some compared passages share only a weak topic, and this comparison returned no important-changes items.
+A live check on this computer used `JAVA_UNIT2.pdf` (143 pages) and `Java_Unit3_Notes.pdf` (55 pages). The 55-page summary cited pages 3, 8, 17, 22, 31, 37, 42, and 53. The 143-page summary cited pages 1, 17, 40, 72, 124, and 131. Both summaries returned complete sentences, an overview, major topics, structured sections, and short takeaways. Key insights were distinct from the section paragraphs and cited later pages as well as early pages.
+
+A later comparison of those two files returned status `ready` with source `generated` in 188 seconds. It kept 8 similarities, including servlet, MVC, and DispatcherServlet, and each similarity had a quote from both notes that named that same concept. Differences covered TreeSet against BeanFactory, BufferedInputStream against IoC, HashMap against lazy loading, and multithreading against RestTemplate. Unique items were multithreading in the first note and BeanFactory in the second. Every displayed citation matched text on the cited page. The compare page showed that saved result, and a citation opened `JAVA_UNIT2.pdf` on page 129. This comparison returned no important-changes items. A BufferedInputStream quote that does not also name ByteArrayOutputStream is not used to claim both classes.
 
 No screenshots were captured for this README.
 
@@ -206,7 +208,8 @@ No screenshots were captured for this README.
 - Data stays in `backend/data/` on that computer. Copying the project without that folder does not copy the PDFs or the chats.
 - Scanned pages are not read. There is no OCR.
 - The answer model context used by summary and comparison is 4096 tokens. A long PDF is processed in batches. An incomplete label means a later batch did not finish.
-- `qwen2.5:3b` can miss a relationship or pair two passages that share only a weak topic. Citations are kept only when the quote is on the cited page.
+- `qwen2.5:3b` can miss a relationship. Comparison keeps a shared concept only when both cited quotes support that same concept, and it keeps a citation only when the quote is on the cited page. Some extracted quotes are short or clipped by the PDF text.
+- This comparison lists representative shared and one-sided topics. It does not list every topic in either PDF, and this run returned no important-changes items.
 - A long comparison or summary can take several minutes because each batch is a separate local generation.
 - Chat sees the top 5 retrieved chunks, not every page.
 - Field notes.pdf answers are scripted. Other text on that demonstration file is stored as a note and is not sent to Ollama.

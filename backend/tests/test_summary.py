@@ -263,6 +263,24 @@ def test_insights_drop_repeated_quotes(tmp_path: Path, monkeypatch: pytest.Monke
     assert citations
 
 
+def test_insights_drop_near_duplicate_concepts() -> None:
+    from app.services.summary import _near_duplicate
+
+    assert _near_duplicate(
+        "Set Operations Manipulating sets to extract different subsets of elements.",
+        "Set Operations and HashMap Characteristics Sets can be manipulated to extract different subsets of elements.",
+    )
+    assert not _near_duplicate(
+        "A servlet handles a request on the server.",
+        "Lazy loading loads data only when the application asks for it.",
+    )
+    from app.services.summary import _name_overlap
+
+    assert _name_overlap("Multithreading", "Multithreading and Synchronization")
+    assert _name_overlap("IoC", "IoC Containers and Dependency Injection")
+    assert not _name_overlap("Servlet", "Lazy Loading and Entity Relationships")
+
+
 def test_ollama_down_does_not_invent_a_summary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _seed(tmp_path, monkeypatch)
 

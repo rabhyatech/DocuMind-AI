@@ -93,16 +93,16 @@ def _answer(prompt: str) -> dict:
         ],
         "differences": [],
         "unique": [
-            {"document": "A", "text": "The left note mentions JSP.", "page": 1, "quote": SHARED},
-            {"document": "B", "text": "The right note mentions Spring.", "page": 1, "quote": SHARED},
+            {"document": "A", "text": "The left note covers servlets and JSP on the web server.", "page": 1, "quote": LEFT_ONLY},
+            {"document": "B", "text": "The right note says Spring creates and connects objects.", "page": 1, "quote": RIGHT_ONLY},
         ],
         "changes": [
             {
-                "text": "The second note adds Spring.",
+                "text": "The left note defines a servlet, while the right note describes Spring objects.",
                 "leftPage": 1,
                 "leftQuote": SHARED,
                 "rightPage": 1,
-                "rightQuote": SHARED,
+                "rightQuote": RIGHT_ONLY,
             }
         ],
     }
@@ -141,7 +141,10 @@ def test_comparison_uses_embeddings_validates_quotes_and_caches(
                 "overview": "A servlet is a Java class that runs on the server.",
                 "overviewPage": 1,
                 "overviewQuote": quote,
-                "sections": [{"heading": "Servlets", "text": "A servlet is a Java class that runs on the server.", "page": 1, "quote": quote}],
+                "sections": [
+                    {"heading": "Servlets", "text": "A servlet is a Java class that runs on the server.", "page": 1, "quote": quote},
+                    {"heading": "Only here", "text": LEFT_ONLY if LEFT_ONLY in prompt else RIGHT_ONLY, "page": 1, "quote": LEFT_ONLY if LEFT_ONLY in prompt else RIGHT_ONLY},
+                ],
                 "concepts": [{"name": "Servlet", "text": "A Java class that runs on the server.", "page": 1, "quote": quote}],
                 "takeaways": [{"text": "A servlet runs on the server and makes a web page.", "page": 1, "quote": quote}],
             }
@@ -158,15 +161,16 @@ def test_comparison_uses_embeddings_validates_quotes_and_caches(
     cached = get_comparison(LEFT_ID, RIGHT_ID)
     assert first.status == "ready"
     assert first.cached is False
-    assert len(first.similarities) == 1
+    assert first.similarities
+    assert any("servlet" in item.text.casefold() for item in first.similarities)
+    assert all("invented" not in item.text for item in first.similarities)
     assert first.similarities[0].citations[0].document_name == "Left.pdf"
     assert first.similarities[0].citations[1].page == 1
-    assert "invented" not in first.similarities[0].text
     assert first.unique
     assert {item.citations[0].document_name for item in first.unique} <= {"Left.pdf", "Right.pdf"}
     assert first.changes
     assert first.changes[0].citations[0].quote == SHARED
-    assert first.changes[0].citations[1].quote == SHARED
+    assert first.changes[0].citations[1].quote == RIGHT_ONLY
     assert cached.cached is True
     assert len(calls) >= 2
 
@@ -188,7 +192,10 @@ def test_partial_failure_is_incomplete(tmp_path: Path, monkeypatch: pytest.Monke
                 "overview": "A servlet is a Java class that runs on the server.",
                 "overviewPage": 1,
                 "overviewQuote": quote,
-                "sections": [{"heading": "Servlets", "text": "A servlet is a Java class that runs on the server.", "page": 1, "quote": quote}],
+                "sections": [
+                    {"heading": "Servlets", "text": "A servlet is a Java class that runs on the server.", "page": 1, "quote": quote},
+                    {"heading": "Only here", "text": LEFT_ONLY if LEFT_ONLY in prompt else RIGHT_ONLY, "page": 1, "quote": LEFT_ONLY if LEFT_ONLY in prompt else RIGHT_ONLY},
+                ],
                 "concepts": [{"name": "Servlet", "text": "A Java class that runs on the server.", "page": 1, "quote": quote}],
                 "takeaways": [{"text": "A servlet runs on the server and makes a web page.", "page": 1, "quote": quote}],
             }
@@ -230,6 +237,110 @@ def test_compare_covers_later_pages_in_bounded_batches() -> None:
     groups = comparison_batches(blocks)
     assert len(groups) >= 1
     assert sum(len(group) for group in groups) == len(blocks)
+
+
+def test_shared_marker_keeps_quotes_that_name_the_same_concept() -> None:
+    from app.services.compare import _grounded_differences, _grounded_shared, _marker_hit
+
+    left_pages = {
+        128: "Servlet = Controller The PPT explains: Servlet = Controller A Servlet:",
+        122: "The Model-View-Controller (MVC) is an architectural pattern that separates an application into three main logical components.",
+        129: "The DispatcherServlet acts as a Front Controller, routing all requests through a unified entry point.",
+        72: "Java BufferedInputStream Class BufferedInputStream is used to read information from a stream.",
+    }
+    right_pages = {
+        1: "A servlet is a Java class that runs on the server and makes a web page.",
+        6: "Spring MVC: the Model-View-Controller pattern. Inversion of Control (IoC) IoC means the framework creates the objects.",
+        38: "It gets the request from DispatcherServlet and passes it on.",
+        4: "request HttpServletRequest: the incoming request",
+    }
+    servlet = _marker_hit(right_pages, "servlet")
+    assert servlet is not None
+    assert servlet[0] == 1
+    shared = _grounded_shared("a", "Left.pdf", left_pages, "b", "Right.pdf", right_pages)
+    texts = " ".join(item.text.casefold() for item in shared)
+    assert "servlet" in texts
+    assert "mvc" in texts
+    assert "dispatcherservlet" in texts
+    for item in shared:
+        assert len(item.citations) == 2
+        assert item.citations[0].quote in left_pages[item.citations[0].page]
+        assert item.citations[1].quote in right_pages[item.citations[1].page]
+    differences = _grounded_differences("a", "Left.pdf", left_pages, "b", "Right.pdf", right_pages)
+    assert differences
+    assert "BufferedInputStream" in differences[0].text
+    assert "IoC" in differences[0].text
+    assert "ByteArrayOutputStream" not in differences[0].text
+
+
+def test_unique_claim_drops_a_class_missing_from_the_quote() -> None:
+    from app.services.compare import Citation, Item, _supported_unique
+
+    item = Item(
+        "BufferedInputStream reads a stream, and ByteArrayOutputStream holds a copy of data.",
+        (Citation("a", "Left.pdf", 72, "Java BufferedInputStream Class BufferedInputStream is used to read information from a stream."),),
+    )
+    kept = _supported_unique(
+        [item],
+        {"a": {72: "Java BufferedInputStream Class BufferedInputStream is used to read information from a stream."}, "b": {1: "Spring notes"}},
+    )
+    assert kept == []
+    extra = _supported_unique(
+        [
+            Item(
+                "The note discusses multithreading and static synchronization.",
+                (Citation("a", "Left.pdf", 40, "Applications of Multithreading Chat Application Download Manager"),),
+            )
+        ],
+        {
+            "a": {40: "Applications of Multithreading Chat Application Download Manager"},
+            "b": {1: "Spring notes"},
+        },
+    )
+    assert extra == []
+
+
+def test_weak_pairings_and_unsupported_citations_are_dropped() -> None:
+    from app.services.compare import Citation, Item, _supported_pairs, _supported_unique
+
+    weak = Item(
+        "Client Request DispatcherServlet HandlerMapping Controller ViewResolver.",
+        (
+            Citation("a", "Left.pdf", 131, "Client Request DispatcherServlet HandlerMapping Controller ViewResolver"),
+            Citation("b", "Right.pdf", 31, "@Transactional Marks a method or class as a transaction"),
+        ),
+    )
+    shared = Item(
+        "Both notes define a servlet that runs on the server.",
+        (
+            Citation("a", "Left.pdf", 1, SHARED),
+            Citation("b", "Right.pdf", 1, SHARED),
+        ),
+    )
+    kept = _supported_pairs([weak, shared], "similarity")
+    assert [item.text for item in kept] == [shared.text]
+    servlet = Item(
+        "Both notes describe a servlet that handles a request.",
+        (
+            Citation("a", "Left.pdf", 131, "DispatcherServlet HandlerMapping Controller ViewResolver"),
+            Citation("b", "Right.pdf", 3, "LoginServlet extends HttpServlet and implements Servlet"),
+        ),
+    )
+    assert _supported_pairs([servlet], "similarity")
+
+    unique = _supported_unique(
+        [
+            Item(
+                "The left note covers JSP on the web server.",
+                (Citation("a", "Left.pdf", 1, LEFT_ONLY),),
+            )
+        ],
+        {
+            "a": {1: f"{SHARED} {LEFT_ONLY}"},
+            "b": {1: f"{SHARED} {RIGHT_ONLY}"},
+        },
+    )
+    assert unique
 
 
 def test_compare_route_rejects_one_document(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

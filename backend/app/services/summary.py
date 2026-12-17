@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 import threading
 import urllib.error
 import urllib.request
@@ -232,11 +233,18 @@ def insights_view(brief: Brief) -> tuple[str, list[Citation]]:
     seen: set[str] = set()
     section_texts = {_norm(section.text) for section in brief.sections}
     concept_count = 0
+    kept_names: list[str] = []
     for concept in brief.concepts:
         key = _norm(concept.text)
         if key in seen or key in section_texts or _repeats_quote(concept.text, concept.quote) or not _complete_text(concept.text):
             continue
+        if any(_near_duplicate(concept.name + " " + concept.text, previous) for previous in seen):
+            continue
+        if any(_name_overlap(concept.name, previous) for previous in kept_names):
+            continue
         seen.add(key)
+        seen.add(_norm(concept.name + " " + concept.text))
+        kept_names.append(concept.name)
         lines.extend(["", f"**{concept.name}.** {concept.text}"])
         citation = _citation(brief, concept.page, concept.quote)
         if citation is not None:
@@ -248,6 +256,8 @@ def insights_view(brief: Brief) -> tuple[str, list[Citation]]:
     for item in brief.takeaways:
         key = _norm(item.text)
         if key in takeaway_seen or key in section_texts or _repeats_quote(item.text, item.quote) or not _complete_text(item.text):
+            continue
+        if any(_near_duplicate(item.text, previous) for previous in takeaway_seen):
             continue
         takeaway_seen.add(key)
         lines.extend(["", f"- {item.text}"])
@@ -270,16 +280,20 @@ def ensure_insights(brief: Brief) -> Brief:
     if brief.status not in {"ready", "incomplete"}:
         return brief
     section_texts = {_norm(section.text) for section in brief.sections}
-    concepts = [
-        concept
-        for concept in brief.concepts
-        if _norm(concept.text) not in section_texts and _complete_text(concept.text)
-    ]
-    takeaways = [
-        item
-        for item in brief.takeaways
-        if _norm(item.text) not in section_texts and _complete_text(item.text) and len(item.text) <= 180
-    ]
+    concepts = _distinct_concepts(
+        [
+            concept
+            for concept in brief.concepts
+            if _norm(concept.text) not in section_texts and _complete_text(concept.text)
+        ]
+    )
+    takeaways = _distinct_takeaways(
+        [
+            item
+            for item in brief.takeaways
+            if _norm(item.text) not in section_texts and _complete_text(item.text) and len(item.text) <= 180
+        ]
+    )
     if len(concepts) >= 4 and len(takeaways) >= 4:
         return replace(brief, concepts=tuple(concepts[:MAX_CONCEPTS]), takeaways=tuple(takeaways[:MAX_TAKEAWAYS]))
     pages = _load_pages(brief.document_id)
@@ -317,6 +331,11 @@ def ensure_insights(brief: Brief) -> Brief:
                 continue
             if _norm(text) in section_texts or any(_norm(concept.text) == _norm(text) for concept in concepts):
                 continue
+            if any(
+                _near_duplicate(name + " " + text, concept.name + " " + concept.text) or _name_overlap(name, concept.name)
+                for concept in concepts
+            ):
+                continue
             concepts.append(Concept(name, text, cited[0], cited[1]))
         for item in _items(data.get("takeaways")):
             cited = _insight_citation(item, brief, page_text)
@@ -324,6 +343,8 @@ def ensure_insights(brief: Brief) -> Brief:
             if cited is None or not _complete_text(text) or _repeats_quote(text, cited[1]) or len(text) > 180:
                 continue
             if _norm(text) in section_texts or any(_norm(entry.text) == _norm(text) for entry in takeaways):
+                continue
+            if any(_near_duplicate(text, entry.text) for entry in takeaways):
                 continue
             takeaways.append(Takeaway(text, cited[0], cited[1]))
         if len(concepts) >= 4 and len(takeaways) >= 4:
@@ -1034,6 +1055,55 @@ def _clean(value: object, limit: int) -> str:
         return ""
     compact = " ".join(value.replace("#", " ").split())
     return compact[:limit].strip()
+
+
+def _content_terms(text: str) -> set[str]:
+    stop = {
+        "the", "and", "for", "with", "that", "this", "from", "into", "about", "their",
+        "which", "while", "where", "when", "both", "each", "also", "only", "than",
+        "document", "note", "notes", "page", "section",
+    }
+    return {word for word in re.findall(r"[A-Za-z][A-Za-z0-9]{2,}", text.casefold()) if word not in stop}
+
+
+def _near_duplicate(left: str, right: str) -> bool:
+    first = _content_terms(left)
+    second = _content_terms(right)
+    if not first or not second:
+        return _norm(left) == _norm(right)
+    shared = first & second
+    if len(shared) >= 2 and len(shared) / min(len(first), len(second)) >= 0.6:
+        return True
+    return len(shared) / len(first | second) >= 0.5
+
+
+def _name_overlap(left: str, right: str) -> bool:
+    first = {term for term in _content_terms(left) if len(term) >= 3}
+    second = {term for term in _content_terms(right) if len(term) >= 3}
+    return bool(first and second and first & second)
+
+
+def _shared_name(name: str, previous: str) -> bool:
+    return _name_overlap(name, previous)
+
+
+def _distinct_concepts(concepts: list[Concept]) -> list[Concept]:
+    kept: list[Concept] = []
+    for concept in concepts:
+        label = concept.name + " " + concept.text
+        if any(_near_duplicate(label, item.name + " " + item.text) or _name_overlap(concept.name, item.name) for item in kept):
+            continue
+        kept.append(concept)
+    return kept
+
+
+def _distinct_takeaways(takeaways: list[Takeaway]) -> list[Takeaway]:
+    kept: list[Takeaway] = []
+    for item in takeaways:
+        if any(_near_duplicate(item.text, previous.text) for previous in kept):
+            continue
+        kept.append(item)
+    return kept
 
 
 def _norm(text: str) -> str:
