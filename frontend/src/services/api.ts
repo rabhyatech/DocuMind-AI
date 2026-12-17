@@ -1,5 +1,5 @@
 import type { ApiDocument } from "../types/documents.ts";
-import type { RagChatRequest, RagChatResponse } from "../types/rag.ts";
+import type { DocumentBrief, RagChatRequest, RagChatResponse } from "../types/rag.ts";
 
 export type UploadFileError = {
   filename: string;
@@ -30,8 +30,8 @@ export type ApiClient = {
   health(): Promise<ApiResult<{ status: string }>>;
   rag: {
     chat(body: RagChatRequest): Promise<ApiResult<RagChatResponse>>;
-    summarize(documentIds: string[]): Promise<ApiResult<RagChatResponse>>;
-    insights(documentIds: string[]): Promise<ApiResult<RagChatResponse>>;
+    summarize(documentId: string, regenerate?: boolean): Promise<ApiResult<DocumentBrief>>;
+    insights(documentId: string, regenerate?: boolean): Promise<ApiResult<DocumentBrief>>;
   };
 };
 
@@ -121,17 +121,17 @@ export function createApiClient(baseUrl: string = readApiBaseUrl()): ApiClient {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         }),
-      summarize: (documentIds) =>
-        request<RagChatResponse>(baseUrl, "/rag/summary", {
+      summarize: (documentId, regenerate = false) =>
+        request<DocumentBrief>(baseUrl, "/api/summary", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ documentIds } satisfies Pick<RagChatRequest, "documentIds">),
+          body: JSON.stringify({ documentId, regenerate }),
         }),
-      insights: (documentIds) =>
-        request<RagChatResponse>(baseUrl, "/rag/insights", {
+      insights: (documentId, regenerate = false) =>
+        request<DocumentBrief>(baseUrl, "/api/insights", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ documentIds } satisfies Pick<RagChatRequest, "documentIds">),
+          body: JSON.stringify({ documentId, regenerate }),
         }),
     },
   };

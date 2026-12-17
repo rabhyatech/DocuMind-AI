@@ -42,6 +42,15 @@ CREATE TABLE IF NOT EXISTS embeddings (
     vector BLOB NOT NULL,
     FOREIGN KEY (chunk_id) REFERENCES chunks(id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS document_briefs (
+    document_id TEXT PRIMARY KEY,
+    source_hash TEXT NOT NULL,
+    model TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE
+);
 """
 
 

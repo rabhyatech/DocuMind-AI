@@ -9,6 +9,7 @@ import type { RagChatStatus } from "../../types/rag.ts";
 import { planReply, scriptedInsights, scriptedSummary } from "../../workspace/planReply.ts";
 import { EmptyState } from "../dashboard/EmptyState.tsx";
 import { ChatMessage } from "./ChatMessage.tsx";
+import { DocumentBrief } from "./DocumentBrief.tsx";
 import { CitationCard } from "./CitationCard.tsx";
 import { ConversationHistory } from "./ConversationHistory.tsx";
 import { MarkdownView } from "./MarkdownView.tsx";
@@ -137,8 +138,11 @@ export function ChatPanel({
 
   const summary = scriptedSummary(selectedDocumentIds);
   const insights = scriptedInsights(selectedDocumentIds);
-  const showSuggestions = tab === "chat" && selectedDocumentIds.length === 1 && selectedDocumentIds[0] === DEMO_DOCUMENT_ID;
-  const hasRealDocuments = selectedDocumentIds.some((id) => DOCUMENT_ID.test(id));
+  const isDemo = selectedDocumentIds.length === 1 && selectedDocumentIds[0] === DEMO_DOCUMENT_ID;
+  const showSuggestions = tab === "chat" && isDemo;
+  const realDocumentIds = selectedDocumentIds.filter((id) => DOCUMENT_ID.test(id));
+  const singleDocumentId = realDocumentIds.length === 1 ? realDocumentIds[0] : null;
+  const hasRealDocuments = realDocumentIds.length > 0;
 
   return (
     <section className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-canvas" aria-label="Conversation">
@@ -214,7 +218,7 @@ export function ChatPanel({
         ) : null}
 
         {tab === "summary" ? (
-          summary.type === "ready" ? (
+          isDemo && summary.type === "ready" ? (
             <div className="rounded-2xl border border-secondary/30 bg-secondary/10 p-4">
               <p className="text-[11px] font-medium tracking-[0.14em] text-primary uppercase">Demonstration</p>
               <div className="mt-2">
@@ -222,13 +226,25 @@ export function ChatPanel({
               </div>
               <CitationCard citation={summary.citation} onOpenPage={onOpenPage} />
             </div>
+          ) : singleDocumentId ? (
+            <DocumentBrief documentId={singleDocumentId} kind="summary" onOpenPage={onOpenPage} />
           ) : (
-            <EmptyState icon={SquarePen} title="No summary" body={summary.message} />
+            <EmptyState
+              icon={SquarePen}
+              title="No summary"
+              body={
+                realDocumentIds.length > 1
+                  ? "Select one PDF to summarize."
+                  : summary.type === "not-connected"
+                    ? summary.message
+                    : "Select one PDF to summarize."
+              }
+            />
           )
         ) : null}
 
         {tab === "insights" ? (
-          insights.type === "ready" ? (
+          isDemo && insights.type === "ready" ? (
             <div className="rounded-2xl border border-secondary/30 bg-secondary/10 p-4">
               <p className="text-[11px] font-medium tracking-[0.14em] text-primary uppercase">Demonstration</p>
               <div className="mt-2">
@@ -236,8 +252,20 @@ export function ChatPanel({
               </div>
               <CitationCard citation={insights.citation} onOpenPage={onOpenPage} />
             </div>
+          ) : singleDocumentId ? (
+            <DocumentBrief documentId={singleDocumentId} kind="insights" onOpenPage={onOpenPage} />
           ) : (
-            <EmptyState icon={SquarePen} title="No insights" body={insights.message} />
+            <EmptyState
+              icon={SquarePen}
+              title="No insights"
+              body={
+                realDocumentIds.length > 1
+                  ? "Select one PDF to summarize."
+                  : insights.type === "not-connected"
+                    ? insights.message
+                    : "Select one PDF to summarize."
+              }
+            />
           )
         ) : null}
 
