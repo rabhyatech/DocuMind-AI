@@ -19,13 +19,17 @@ export function CitationCard({
         <p className="text-xs text-ink/50">
           {citation.documentName} · Page {citation.page}
         </p>
-        <button
-          type="button"
-          onClick={() => onOpenPage(citation)}
-          className="inline-flex min-h-9 items-center rounded-full border border-ink/10 px-3 text-xs font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          Show page {citation.page}
-        </button>
+        {citation.missing ? (
+          <p className="text-xs font-medium text-ink/50">This document was deleted.</p>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onOpenPage(citation)}
+            className="inline-flex min-h-9 items-center rounded-full border border-ink/10 px-3 text-xs font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            Show page {citation.page}
+          </button>
+        )}
       </div>
     </figure>
   );

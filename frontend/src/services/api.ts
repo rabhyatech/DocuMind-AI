@@ -1,3 +1,4 @@
+import type { ConversationMessage, SavedConversation } from "../types/conversation.ts";
 import type { ApiDocument } from "../types/documents.ts";
 import type { CompareResult, DocumentBrief, RagChatRequest, RagChatResponse } from "../types/rag.ts";
 
@@ -28,6 +29,21 @@ export type ApiClient = {
     fileUrl(id: string): string;
   };
   health(): Promise<ApiResult<{ status: string }>>;
+  conversations: {
+    list(): Promise<ApiResult<SavedConversation[]>>;
+    create(body: {
+      id?: string;
+      documentIds: string[];
+      title?: string;
+      messages?: ConversationMessage[];
+    }): Promise<ApiResult<SavedConversation>>;
+    update(id: string, body: { title?: string; documentIds?: string[] }): Promise<ApiResult<SavedConversation>>;
+    append(
+      id: string,
+      body: { documentIds?: string[]; messages: ConversationMessage[] },
+    ): Promise<ApiResult<SavedConversation>>;
+    remove(id: string): Promise<ApiResult<{ id: string }>>;
+  };
   rag: {
     chat(body: RagChatRequest): Promise<ApiResult<RagChatResponse>>;
     summarize(documentId: string, regenerate?: boolean): Promise<ApiResult<DocumentBrief>>;
@@ -115,6 +131,28 @@ export function createApiClient(baseUrl: string = readApiBaseUrl()): ApiClient {
       fileUrl: (id) => `${baseUrl}/api/documents/${encodeURIComponent(id)}/file`,
     },
     health: () => request<{ status: string }>(baseUrl, "/health"),
+    conversations: {
+      list: () => request<SavedConversation[]>(baseUrl, "/api/conversations"),
+      create: (body) =>
+        request<SavedConversation>(baseUrl, "/api/conversations", {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      update: (id, body) =>
+        request<SavedConversation>(baseUrl, `/api/conversations/${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        }),
+      append: (id, body) =>
+        request<SavedConversation>(baseUrl, `/api/conversations/${encodeURIComponent(id)}/messages`, {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      remove: (id) =>
+        request<{ id: string }>(baseUrl, `/api/conversations/${encodeURIComponent(id)}`, {
+          method: "DELETE",
+        }),
+    },
     rag: {
       chat: (body) =>
         request<RagChatResponse>(baseUrl, "/api/chat", {

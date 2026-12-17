@@ -55,6 +55,7 @@ export function WorkspacePage() {
   }
 
   function openCitation(citation: SourceCitation) {
+    if (citation.missing) return;
     adoptDocument(citation.documentId);
     setPage(citation.page);
     setPanelOpen(true);

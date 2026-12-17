@@ -4,18 +4,31 @@ import { paths } from "../../routes.ts";
 import { useWorkspace } from "../../state/WorkspaceProvider.tsx";
 
 export function ConversationHistory({ linked = false }: { linked?: boolean }) {
-  const { conversations, activeConversation, openConversation } = useWorkspace();
+  const { conversations, activeConversation, openConversation, historyReady, historyError } = useWorkspace();
 
-  if (conversations.every((conversation) => conversation.messages.length === 0)) {
+  if (!historyReady) {
     return (
-      <p className="text-sm leading-6 text-ink/55">
-        No workspace conversations yet. Suggested questions on Field notes.pdf can add a labeled demonstration reply.
+      <p className="text-sm leading-6 text-ink/55" role="status">
+        Loading conversations
       </p>
     );
   }
 
+  const empty = conversations.every((conversation) => conversation.messages.length === 0);
+
   return (
-    <ul className="grid gap-2">
+    <div className="grid gap-2">
+      {historyError ? (
+        <p className="rounded-xl border border-ink/10 bg-white px-3 py-2 text-sm leading-6 text-ink/70" role="alert">
+          {historyError}
+        </p>
+      ) : null}
+      {empty ? (
+        <p className="text-sm leading-6 text-ink/55">
+          No saved conversations yet. A question in AI Workspace is kept on this computer.
+        </p>
+      ) : null}
+      <ul className="grid gap-2">
       {conversations
         .filter((conversation) => conversation.messages.length > 0)
         .map((conversation) => {
@@ -28,6 +41,7 @@ export function ConversationHistory({ linked = false }: { linked?: boolean }) {
                 {formatDate(conversation.updatedAt)}
                 {demonstration ? " · Demonstration" : ""}
                 {notice ? " · Not connected" : ""}
+                {conversation.missingDocumentIds.length > 0 ? " · Document deleted" : ""}
               </span>
             </>
           );
@@ -49,6 +63,7 @@ export function ConversationHistory({ linked = false }: { linked?: boolean }) {
             </li>
           );
         })}
-    </ul>
+      </ul>
+    </div>
   );
 }

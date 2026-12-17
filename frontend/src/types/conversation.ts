@@ -8,6 +8,7 @@ export type SourceCitation = {
   page: number;
   quote: string;
   demonstration?: boolean;
+  missing?: boolean;
 };
 
 export type ConversationMessage = {
@@ -22,6 +23,23 @@ export type Conversation = {
   id: string;
   title: string;
   documentIds: string[];
+  missingDocumentIds: string[];
+  messages: ConversationMessage[];
+  createdAt: string;
+  updatedAt: string;
+  stored: boolean;
+};
+
+export type SavedDocumentRef = {
+  id: string;
+  name: string | null;
+  missing: boolean;
+};
+
+export type SavedConversation = {
+  id: string;
+  title: string;
+  documents: SavedDocumentRef[];
   messages: ConversationMessage[];
   createdAt: string;
   updatedAt: string;

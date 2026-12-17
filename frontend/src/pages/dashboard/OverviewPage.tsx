@@ -43,7 +43,7 @@ export function OverviewPage() {
       </section>
 
       <DocumentLibrary />
-      <NoteList />
+      <NoteList limit={5} />
     </div>
   );
 }
