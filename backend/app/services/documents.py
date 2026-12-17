@@ -8,6 +8,7 @@ from fastapi import UploadFile
 
 from app.core.config import settings
 from app.db import connect, db_lock, uploads_dir
+from app.services.embeddings import embed_missing
 from app.services.pdf_text import extract_pdf
 
 _DOCUMENT_ID = re.compile(
@@ -186,8 +187,14 @@ def store_pdf(name: str, data: bytes) -> StoredDocument | UploadFailure:
                             for chunk in extraction.chunks
                         ],
                     )
+        if extraction.chunks:
+            embed_missing([document_id])
     except Exception:
         path.unlink(missing_ok=True)
+        try:
+            delete_document(document_id)
+        except LookupError:
+            pass
         return UploadFailure(filename=name, message="This PDF could not be stored.")
 
     return StoredDocument(

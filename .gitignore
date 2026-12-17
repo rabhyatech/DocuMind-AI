@@ -36,3 +36,8 @@ backend/data/
 *.sqlite
 *.sqlite3
 *.db
+
+# Model caches
+.cache/
+huggingface/
+models/
