@@ -40,8 +40,9 @@ export function SettingsPage() {
       <section className="rounded-2xl border border-ink/10 bg-white p-5">
         <h2 className="text-base font-medium">API client</h2>
         <p className="mt-1 text-sm leading-6 text-ink/60">
-          The document library uses <span className="font-medium">/api/documents</span> on the local API. Chat is still
-          demonstration-only and does not call a model.
+          The document library uses <span className="font-medium">/api/documents</span>. Chat on an uploaded
+          document uses <span className="font-medium">/api/chat</span>. Field notes.pdf stays a demonstration and does
+          not call a model.
         </p>
         <p className="mt-3 text-sm text-ink/70">
           Status: {api.configured ? "A base URL is configured." : "No base URL is configured."}

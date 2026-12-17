@@ -20,6 +20,7 @@ class RetrieveHit:
     document_name: str
     page_number: int
     score: float
+    document_id: str
 
 
 def get_model():
@@ -158,7 +159,7 @@ def retrieve(query: str, document_ids: list[str], limit: int = TOP_K) -> list[Re
         with connect() as connection:
             rows = connection.execute(
                 f"""
-                SELECT c.text, c.page_start, d.name, e.vector
+                SELECT c.document_id, c.text, c.page_start, d.name, e.vector
                 FROM embeddings e
                 JOIN chunks c ON c.id = e.chunk_id
                 JOIN documents d ON d.id = c.document_id
@@ -193,6 +194,7 @@ def retrieve(query: str, document_ids: list[str], limit: int = TOP_K) -> list[Re
                 document_name=row["name"],
                 page_number=int(row["page_start"]),
                 score=max(-1.0, min(1.0, score)),
+                document_id=row["document_id"],
             )
         )
     return hits

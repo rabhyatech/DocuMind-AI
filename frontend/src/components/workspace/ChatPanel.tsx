@@ -1,15 +1,25 @@
 import { MessageSquare, Plus, SquarePen } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { DEMO_DOCUMENT_ID, fieldNotesQuestions } from "../../data/fieldNotesDemonstration.ts";
+import { api } from "../../services/api.ts";
 import { useLibrary } from "../../state/LibraryProvider.tsx";
 import { useWorkspace } from "../../state/WorkspaceProvider.tsx";
 import type { ConversationMessage, SourceCitation, WorkspaceTab } from "../../types/conversation.ts";
+import type { RagChatStatus } from "../../types/rag.ts";
 import { planReply, scriptedInsights, scriptedSummary } from "../../workspace/planReply.ts";
 import { EmptyState } from "../dashboard/EmptyState.tsx";
 import { ChatMessage } from "./ChatMessage.tsx";
 import { CitationCard } from "./CitationCard.tsx";
 import { ConversationHistory } from "./ConversationHistory.tsx";
 import { MarkdownView } from "./MarkdownView.tsx";
+
+const DOCUMENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const FALLBACK_NOTICE: Partial<Record<RagChatStatus, string>> = {
+  missing_key: "The Gemini API key is missing. Showing retrieved passages instead of an answer.",
+  network: "The model could not be reached. Showing retrieved passages instead of an answer.",
+  quota: "The Gemini quota was reached. Showing retrieved passages instead of an answer.",
+};
 
 function makeMessage(role: ConversationMessage["role"], markdown: string, citations: SourceCitation[] = []): ConversationMessage {
   return {
@@ -37,6 +47,7 @@ export function ChatPanel({
   const [status, setStatus] = useState<{ kind: "idle" } | { kind: "loading" } | { kind: "error"; message: string }>({
     kind: "idle",
   });
+  const [loadingLabel, setLoadingLabel] = useState("Loading demonstration reply");
   const endRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<number | null>(null);
 
@@ -50,22 +61,65 @@ export function ChatPanel({
     };
   }, []);
 
+  function rememberQuestion(text: string) {
+    saveNote({
+      kind: "question",
+      text,
+      documentId: selectedDocumentIds.length === 1 ? selectedDocumentIds[0] : null,
+    });
+  }
+
+  async function askNotes(text: string, documentIds: string[]) {
+    rememberQuestion(text);
+    appendMessages([makeMessage("user", text)]);
+    setDraft("");
+    setLoadingLabel("Reading the selected notes");
+    setStatus({ kind: "loading" });
+    const result = await api.rag.chat({ documentIds, message: text, mode: "chat" });
+    if (!result.ok) {
+      const message =
+        result.code === "network"
+          ? "The API could not be reached. No answer was generated."
+          : result.code === "not_configured"
+            ? "No API base URL is configured. No answer was generated."
+            : result.message;
+      setStatus({ kind: "error", message });
+      return;
+    }
+    const citations: SourceCitation[] = result.data.citations.map((citation) => ({
+      documentId: citation.documentId,
+      documentName: citation.documentName,
+      page: citation.page,
+      quote: citation.quote,
+    }));
+    appendMessages([makeMessage("assistant", result.data.markdown, citations)]);
+    const notice = result.data.status ? FALLBACK_NOTICE[result.data.status] : undefined;
+    setStatus(notice ? { kind: "error", message: notice } : { kind: "idle" });
+  }
+
   function send(text: string) {
     if (status.kind === "loading") return;
+    const realDocumentIds = selectedDocumentIds.filter((id) => DOCUMENT_ID.test(id));
+    if (realDocumentIds.length > 0) {
+      const trimmed = text.trim();
+      if (!trimmed) {
+        setStatus({ kind: "error", message: "Write a question before sending." });
+        return;
+      }
+      void askNotes(trimmed, realDocumentIds);
+      return;
+    }
     const plan = planReply(text, selectedDocumentIds);
     if (plan.type === "blocked") {
       setStatus({ kind: "error", message: plan.message });
       return;
     }
     const user = makeMessage("user", text.trim());
-    saveNote({
-      kind: "question",
-      text: text.trim(),
-      documentId: selectedDocumentIds.length === 1 ? selectedDocumentIds[0] : null,
-    });
+    rememberQuestion(text.trim());
     if (plan.type === "demonstration") {
       appendMessages([user]);
       setDraft("");
+      setLoadingLabel("Loading demonstration reply");
       setStatus({ kind: "loading" });
       timerRef.current = window.setTimeout(() => {
         appendMessages([makeMessage("demonstration", plan.markdown, [plan.citation])]);
@@ -81,6 +135,7 @@ export function ChatPanel({
   const summary = scriptedSummary(selectedDocumentIds);
   const insights = scriptedInsights(selectedDocumentIds);
   const showSuggestions = tab === "chat" && selectedDocumentIds.length === 1 && selectedDocumentIds[0] === DEMO_DOCUMENT_ID;
+  const hasRealDocuments = selectedDocumentIds.some((id) => DOCUMENT_ID.test(id));
 
   return (
     <section className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-canvas" aria-label="Conversation">
@@ -137,11 +192,13 @@ export function ChatPanel({
           activeConversation.messages.length === 0 ? (
             <EmptyState
               icon={MessageSquare}
-              title={showSuggestions ? "Ask a suggested question" : "Not connected"}
+              title={showSuggestions ? "Ask a suggested question" : hasRealDocuments ? "Ask about the selected notes" : "Not connected"}
               body={
                 showSuggestions
                   ? "Field notes.pdf has two scripted demonstration replies. Other text is kept here and is not sent to a model."
-                  : "No model is connected for this selection. A message stays in the conversation as a note, without an answer or citation."
+                  : hasRealDocuments
+                    ? "A question is answered from the selected documents. If the model cannot be called, the retrieved passages are shown instead."
+                    : "No model is connected for this selection. A message stays in the conversation as a note, without an answer or citation."
               }
             />
           ) : (
@@ -183,7 +240,7 @@ export function ChatPanel({
 
         {status.kind === "loading" ? (
           <p className="mt-3 text-sm text-ink/55" role="status">
-            Loading demonstration reply
+            {loadingLabel}
           </p>
         ) : null}
         {status.kind === "error" ? (
@@ -234,7 +291,13 @@ export function ChatPanel({
                 send(draft);
               }
             }}
-            placeholder={showSuggestions ? "Or type a note. Only suggested questions have a demonstration reply." : "Write a note. It will not be sent to a model."}
+            placeholder={
+              showSuggestions
+                ? "Or type a note. Only suggested questions have a demonstration reply."
+                : hasRealDocuments
+                  ? "Ask a question about the selected notes."
+                  : "Write a note. It will not be sent to a model."
+            }
             className="w-full resize-none rounded-xl border border-ink/10 px-3 py-3 text-sm leading-6 outline-none focus:border-primary"
           />
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">

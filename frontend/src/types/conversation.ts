@@ -1,13 +1,13 @@
 export type WorkspaceTab = "chat" | "summary" | "insights";
 
-export type MessageRole = "user" | "demonstration" | "notice";
+export type MessageRole = "user" | "assistant" | "demonstration" | "notice";
 
 export type SourceCitation = {
   documentId: string;
   documentName: string;
   page: number;
   quote: string;
-  demonstration: true;
+  demonstration?: boolean;
 };
 
 export type ConversationMessage = {

@@ -116,7 +116,7 @@ export function createApiClient(baseUrl: string = readApiBaseUrl()): ApiClient {
     health: () => request<{ status: string }>(baseUrl, "/health"),
     rag: {
       chat: (body) =>
-        request<RagChatResponse>(baseUrl, "/rag/chat", {
+        request<RagChatResponse>(baseUrl, "/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
