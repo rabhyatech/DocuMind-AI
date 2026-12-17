@@ -1,4 +1,3 @@
-import time
 from dataclasses import dataclass
 
 from pydantic import BaseModel, ValidationError
@@ -7,6 +6,7 @@ from app.core.config import BACKEND_ROOT
 from app.services.embeddings import RetrieveHit, retrieve
 
 DEFAULT_MODEL = "gemini-3.8-flash"
+DEFAULT_FALLBACK_MODEL = "gemini-3.5-flash-lite"
 ALLOWED_MODELS = {
     "gemini-3.8-flash",
     "gemini-3.6-flash",
@@ -80,6 +80,16 @@ def gemini_model() -> str:
     return DEFAULT_MODEL
 
 
+def gemini_fallback_model() -> str:
+    primary = gemini_model()
+    chosen = dotenv_value("GEMINI_FALLBACK_MODEL")
+    if chosen in ALLOWED_MODELS and chosen != primary:
+        return chosen
+    if not chosen and DEFAULT_FALLBACK_MODEL != primary:
+        return DEFAULT_FALLBACK_MODEL
+    return ""
+
+
 def max_output_tokens() -> int:
     raw = dotenv_value("GEMINI_MAX_OUTPUT_TOKENS")
     try:
@@ -141,6 +151,43 @@ def build_prompt(question: str, hits: list[RetrieveHit]) -> str:
     )
 
 
+def _overloaded(exc: object) -> bool:
+    code = getattr(exc, "code", None)
+    status = str(getattr(exc, "status", "") or "")
+    return code == 503 or status == "UNAVAILABLE"
+
+
+def _generate_with_model(client, model: str, prompt: str) -> str:
+    from google.genai import errors, types
+
+    for disable_thinking in (True, False):
+        config = types.GenerateContentConfig(
+            temperature=0,
+            max_output_tokens=max_output_tokens(),
+            response_mime_type="application/json",
+            response_schema=ModelAnswer,
+        )
+        if disable_thinking:
+            config.thinking_config = types.ThinkingConfig(thinking_budget=0)
+        try:
+            response = client.models.generate_content(model=model, contents=prompt, config=config)
+        except errors.ClientError as exc:
+            code = getattr(exc, "code", None)
+            status = str(getattr(exc, "status", "") or "")
+            if code == 429 or status == "RESOURCE_EXHAUSTED":
+                raise ModelCallError("quota") from None
+            if code == 400 and disable_thinking:
+                continue
+            raise ModelCallError("network") from None
+        except (TimeoutError, ConnectionError, OSError):
+            raise ModelCallError("network") from None
+        text = getattr(response, "text", None)
+        if not text or not str(text).strip():
+            raise ModelCallError("network")
+        return str(text)
+    raise ModelCallError("network")
+
+
 def generate_answer(prompt: str) -> str:
     key = dotenv_value("GEMINI_API_KEY")
     if not key:
@@ -149,47 +196,17 @@ def generate_answer(prompt: str) -> str:
     from google.genai import errors, types
 
     client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=30_000))
-    model = gemini_model()
-    overload_attempts = 0
-    for disable_thinking in (True, False):
-        while True:
-            config = types.GenerateContentConfig(
-                temperature=0,
-                max_output_tokens=max_output_tokens(),
-                response_mime_type="application/json",
-                response_schema=ModelAnswer,
-            )
-            if disable_thinking:
-                config.thinking_config = types.ThinkingConfig(thinking_budget=0)
-            try:
-                response = client.models.generate_content(model=model, contents=prompt, config=config)
-                break
-            except errors.ClientError as exc:
-                code = getattr(exc, "code", None)
-                status = str(getattr(exc, "status", "") or "")
-                if code == 429 or status == "RESOURCE_EXHAUSTED":
-                    raise ModelCallError("quota") from None
-                if code == 400 and disable_thinking:
-                    response = None
-                    break
-                raise ModelCallError("network") from None
-            except errors.ServerError as exc:
-                code = getattr(exc, "code", None)
-                status = str(getattr(exc, "status", "") or "")
-                if (code == 503 or status == "UNAVAILABLE") and overload_attempts < 2:
-                    overload_attempts += 1
-                    time.sleep(1.5 * overload_attempts)
-                    continue
-                raise ModelCallError("network") from None
-            except (TimeoutError, ConnectionError, OSError):
-                raise ModelCallError("network") from None
-        if response is None:
-            continue
-        text = getattr(response, "text", None)
-        if not text or not str(text).strip():
-            raise ModelCallError("network")
-        return str(text)
-    raise ModelCallError("network")
+    primary = gemini_model()
+    try:
+        return _generate_with_model(client, primary, prompt)
+    except errors.ServerError as exc:
+        fallback = gemini_fallback_model()
+        if not _overloaded(exc) or not fallback:
+            raise ModelCallError("network") from None
+    try:
+        return _generate_with_model(client, fallback, prompt)
+    except (errors.ServerError, errors.ClientError, TimeoutError, ConnectionError, OSError):
+        raise ModelCallError("network") from None
 
 
 def _validated_citations(payload: ModelAnswer, hits: list[RetrieveHit]) -> list[ChatCitation]:
