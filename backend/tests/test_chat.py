@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+from google.genai.errors import ServerError
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -133,6 +135,53 @@ def test_model_failures_return_passages(monkeypatch: pytest.MonkeyPatch, status:
     assert result.status == status
     assert CHUNK in result.markdown
     assert result.citations[0].document_name == "Java_Unit3_Notes.pdf"
+
+
+def test_unavailable_flash_model_is_retried(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = {"count": 0}
+
+    class FakeModels:
+        def generate_content(self, **_kwargs):
+            calls["count"] += 1
+            if calls["count"] == 1:
+                raise ServerError(503, {"status": "UNAVAILABLE", "message": "high demand"}, None)
+            return type(
+                "Response",
+                (),
+                {
+                    "text": json.dumps(
+                        {
+                            "answer": "A servlet is a Java class that runs on the server.",
+                            "in_notes": True,
+                            "citations": [
+                                {
+                                    "index": 1,
+                                    "quote": "A servlet is a Java class that runs on the server",
+                                }
+                            ],
+                        }
+                    )
+                },
+            )()
+
+    class FakeClient:
+        def __init__(self, api_key: str, http_options=None):
+            assert api_key == "test-key"
+            self.models = FakeModels()
+
+    monkeypatch.setattr("google.genai.Client", FakeClient)
+    monkeypatch.setattr("app.services.chat.time.sleep", lambda _seconds: None)
+    monkeypatch.setattr(
+        "app.services.chat.dotenv_value",
+        lambda name: "test-key" if name == "GEMINI_API_KEY" else "",
+    )
+    monkeypatch.setattr("app.services.chat.retrieve", lambda *_args, **_kwargs: [_hit()])
+    from app.services.chat import answer_question
+
+    result = answer_question("What is a servlet?", [DOCUMENT_ID])
+    assert calls["count"] == 2
+    assert result.status == "answered"
+    assert "Java class" in result.markdown
 
 
 def test_chat_route_validates_input_and_empty_notes(client: TestClient) -> None:

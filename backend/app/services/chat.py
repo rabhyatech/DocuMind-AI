@@ -1,3 +1,4 @@
+import time
 from dataclasses import dataclass
 
 from pydantic import BaseModel, ValidationError
@@ -149,29 +150,41 @@ def generate_answer(prompt: str) -> str:
 
     client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=30_000))
     model = gemini_model()
+    overload_attempts = 0
     for disable_thinking in (True, False):
-        config = types.GenerateContentConfig(
-            temperature=0,
-            max_output_tokens=max_output_tokens(),
-            response_mime_type="application/json",
-            response_schema=ModelAnswer,
-        )
-        if disable_thinking:
-            config.thinking_config = types.ThinkingConfig(thinking_budget=0)
-        try:
-            response = client.models.generate_content(model=model, contents=prompt, config=config)
-        except errors.ClientError as exc:
-            code = getattr(exc, "code", None)
-            status = str(getattr(exc, "status", "") or "")
-            if code == 429 or status == "RESOURCE_EXHAUSTED":
-                raise ModelCallError("quota") from None
-            if code == 400 and disable_thinking:
-                continue
-            raise ModelCallError("network") from None
-        except errors.ServerError:
-            raise ModelCallError("network") from None
-        except (TimeoutError, ConnectionError, OSError):
-            raise ModelCallError("network") from None
+        while True:
+            config = types.GenerateContentConfig(
+                temperature=0,
+                max_output_tokens=max_output_tokens(),
+                response_mime_type="application/json",
+                response_schema=ModelAnswer,
+            )
+            if disable_thinking:
+                config.thinking_config = types.ThinkingConfig(thinking_budget=0)
+            try:
+                response = client.models.generate_content(model=model, contents=prompt, config=config)
+                break
+            except errors.ClientError as exc:
+                code = getattr(exc, "code", None)
+                status = str(getattr(exc, "status", "") or "")
+                if code == 429 or status == "RESOURCE_EXHAUSTED":
+                    raise ModelCallError("quota") from None
+                if code == 400 and disable_thinking:
+                    response = None
+                    break
+                raise ModelCallError("network") from None
+            except errors.ServerError as exc:
+                code = getattr(exc, "code", None)
+                status = str(getattr(exc, "status", "") or "")
+                if (code == 503 or status == "UNAVAILABLE") and overload_attempts < 2:
+                    overload_attempts += 1
+                    time.sleep(1.5 * overload_attempts)
+                    continue
+                raise ModelCallError("network") from None
+            except (TimeoutError, ConnectionError, OSError):
+                raise ModelCallError("network") from None
+        if response is None:
+            continue
         text = getattr(response, "text", None)
         if not text or not str(text).strip():
             raise ModelCallError("network")
