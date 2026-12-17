@@ -16,6 +16,7 @@ export function PdfViewport({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [frameWidth, setFrameWidth] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [painting, setPainting] = useState(true);
 
   useEffect(() => {
     const frame = frameRef.current;
@@ -32,6 +33,7 @@ export function PdfViewport({
     const task = openPdf(url);
     let cancelled = false;
     setError(null);
+    setPainting(true);
 
     void (async () => {
       try {
@@ -52,8 +54,10 @@ export function PdfViewport({
         canvas.style.height = `${viewport.height}px`;
         const paint = pdfPage.getViewport({ scale: fitted * ratio });
         await pdfPage.render({ canvasContext: context, canvas, viewport: paint }).promise;
+        if (!cancelled) setPainting(false);
       } catch (caught) {
         if (!cancelled) {
+          setPainting(false);
           setError(caught instanceof Error ? caught.message : "This PDF could not be rendered.");
         }
       }
@@ -72,7 +76,14 @@ export function PdfViewport({
           {error}
         </p>
       ) : (
-        <canvas ref={canvasRef} className="mx-auto block rounded-lg bg-white shadow-[0_18px_40px_-32px_rgba(24,24,27,0.6)]" />
+        <div className="grid justify-items-center gap-3">
+          {painting ? (
+            <p className="text-sm text-ink/55" role="status">
+              Rendering page {page}
+            </p>
+          ) : null}
+          <canvas ref={canvasRef} className="mx-auto block max-w-full rounded-lg bg-white shadow-[0_18px_40px_-32px_rgba(24,24,27,0.6)]" />
+        </div>
       )}
     </div>
   );

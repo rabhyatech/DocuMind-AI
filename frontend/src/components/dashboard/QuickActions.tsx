@@ -7,19 +7,19 @@ const actions: { to: string; title: string; body: string; icon: LucideIcon }[] =
   {
     to: paths.workspace,
     title: "AI chat",
-    body: "Open the workspace. A model is not called.",
+    body: "Ask a selected PDF. Answers stay on this computer.",
     icon: MessageSquare,
   },
   {
     to: `${paths.workspace}?intent=summary`,
     title: "Summarization",
-    body: "Open the summary panel. No summary is generated.",
+    body: "Summarize one uploaded PDF, with page citations.",
     icon: ListChecks,
   },
   {
     to: paths.compare,
     title: "Comparison",
-    body: "Choose two documents. No diff is invented.",
+    body: "Compare two uploaded PDFs and read the citations.",
     icon: GitCompare,
   },
 ];

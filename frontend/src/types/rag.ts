@@ -44,7 +44,7 @@ export type CompareResult = {
 export type DocumentBrief = {
   markdown: string;
   citations: RagCitation[];
-  status: "ready" | "empty" | "ollama_down" | "not_in_notes";
+  status: "ready" | "incomplete" | "empty" | "ollama_down" | "not_in_notes";
   cached: boolean;
 };
 

@@ -28,7 +28,7 @@ export type ApiClient = {
     remove(id: string): Promise<ApiResult<{ id: string }>>;
     fileUrl(id: string): string;
   };
-  health(): Promise<ApiResult<{ status: string }>>;
+  health(): Promise<ApiResult<{ status: string; ollama?: string; model?: string }>>;
   conversations: {
     list(): Promise<ApiResult<SavedConversation[]>>;
     create(body: {
@@ -130,7 +130,7 @@ export function createApiClient(baseUrl: string = readApiBaseUrl()): ApiClient {
         }),
       fileUrl: (id) => `${baseUrl}/api/documents/${encodeURIComponent(id)}/file`,
     },
-    health: () => request<{ status: string }>(baseUrl, "/health"),
+    health: () => request<{ status: string; ollama?: string; model?: string }>(baseUrl, "/health"),
     conversations: {
       list: () => request<SavedConversation[]>(baseUrl, "/api/conversations"),
       create: (body) =>

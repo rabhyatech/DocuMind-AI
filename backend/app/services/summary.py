@@ -3,7 +3,7 @@ import json
 import threading
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 
 from app.db import connect, db_lock
@@ -142,18 +142,21 @@ def build_reduce_prompt(facts: list[Fact]) -> str:
 
 
 def summary_view(brief: Brief) -> tuple[str, list[Citation]]:
-    if brief.status != "ready":
+    if brief.status not in {"ready", "incomplete"}:
         return "", []
     lines = ["## Overview", "", brief.overview, "", "## Structured summary"]
     citations = [_citation(brief, brief.overview_page, brief.overview_quote)]
     for section in brief.sections:
         lines.extend(["", f"### {section.heading}", "", section.text])
         citations.append(_citation(brief, section.page, section.quote))
-    return "\n".join(lines).strip(), _unique(citations)
+    text = "\n".join(lines).strip()
+    if brief.status == "incomplete":
+        text = "This summary is incomplete. Later pages were not processed.\n\n" + text
+    return text, _unique(citations)
 
 
 def insights_view(brief: Brief) -> tuple[str, list[Citation]]:
-    if brief.status != "ready":
+    if brief.status not in {"ready", "incomplete"}:
         return "", []
     lines = ["## Important concepts"]
     citations: list[Citation] = []
@@ -164,7 +167,10 @@ def insights_view(brief: Brief) -> tuple[str, list[Citation]]:
     for item in brief.takeaways:
         lines.extend(["", f"- {item.text}"])
         citations.append(_citation(brief, item.page, item.quote))
-    return "\n".join(lines).strip(), _unique(citations)
+    text = "\n".join(lines).strip()
+    if brief.status == "incomplete":
+        text = "These insights are incomplete. Later pages were not processed.\n\n" + text
+    return text, _unique(citations)
 
 
 def get_brief(document_id: str, regenerate: bool = False) -> Brief:
@@ -182,7 +188,7 @@ def get_brief(document_id: str, regenerate: bool = False) -> Brief:
             brief = _generate(document.id, document.name, pages)
         except BriefError:
             return _blank(document.id, document.name, "ollama_down")
-        if brief.status == "ready":
+        if brief.status in {"ready", "incomplete"}:
             _write_cache(document.id, digest, brief)
         return brief
 
@@ -236,8 +242,13 @@ def _generate(document_id: str, document_name: str, pages: list[PageText]) -> Br
     page_text = _page_text(pages)
     facts: list[Fact] = []
     seen: set[tuple[int, str]] = set()
+    partial = False
     for group in groups:
-        data = complete_json(build_extract_prompt(group), _FACT_SCHEMA)
+        try:
+            data = complete_json(build_extract_prompt(group), _FACT_SCHEMA)
+        except BriefError:
+            partial = True
+            break
         for fact in _facts_from(data, page_text):
             key = (fact.page, fact.quote.casefold())
             if key in seen:
@@ -245,8 +256,13 @@ def _generate(document_id: str, document_name: str, pages: list[PageText]) -> Br
             seen.add(key)
             facts.append(fact)
     if not facts:
+        if partial:
+            raise BriefError("ollama_down")
         return _blank(document_id, document_name, "not_in_notes")
-    return _organize(document_id, document_name, facts, page_text)
+    brief = _organize(document_id, document_name, facts, page_text)
+    if partial and brief.status == "ready":
+        return replace(brief, status="incomplete")
+    return brief
 
 
 def _organize(document_id: str, document_name: str, facts: list[Fact], page_text: dict[int, str]) -> Brief:
@@ -490,7 +506,7 @@ def _read_cache(document_id: str, document_name: str, digest: str) -> Brief | No
         sections=brief.sections,
         concepts=brief.concepts,
         takeaways=brief.takeaways,
-        status="ready",
+        status=payload.get("status") if payload.get("status") == "incomplete" else "ready",
         cached=True,
     )
 
@@ -527,6 +543,7 @@ def _payload(brief: Brief) -> dict:
             {"name": item.name, "text": item.text, "page": item.page, "quote": item.quote} for item in brief.concepts
         ],
         "takeaways": [{"text": item.text, "page": item.page, "quote": item.quote} for item in brief.takeaways],
+        "status": "incomplete" if brief.status == "incomplete" else "ready",
     }
 
 

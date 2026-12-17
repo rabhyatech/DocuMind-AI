@@ -110,6 +110,24 @@ def ollama_base_url() -> str:
     return DEFAULT_OLLAMA_URL
 
 
+def ollama_status() -> str:
+    model = ollama_model()
+    request = urllib.request.Request(f"{ollama_base_url()}/api/tags", method="GET")
+    try:
+        with urllib.request.urlopen(request, timeout=2) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except (TimeoutError, urllib.error.URLError, OSError, json.JSONDecodeError, UnicodeError):
+        return "down"
+    names: list[str] = []
+    if isinstance(payload, dict) and isinstance(payload.get("models"), list):
+        for item in payload["models"]:
+            if isinstance(item, dict) and isinstance(item.get("name"), str):
+                names.append(item["name"])
+    if any(name == model or name.startswith(f"{model}:") for name in names):
+        return "ready"
+    return "missing"
+
+
 def gemini_model() -> str:
     chosen = dotenv_value("GEMINI_MODEL")
     if chosen in ALLOWED_MODELS:

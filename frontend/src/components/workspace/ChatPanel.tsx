@@ -7,6 +7,7 @@ import { useWorkspace } from "../../state/WorkspaceProvider.tsx";
 import type { ConversationMessage, SourceCitation, WorkspaceTab } from "../../types/conversation.ts";
 import type { RagChatStatus } from "../../types/rag.ts";
 import { planReply, scriptedInsights, scriptedSummary } from "../../workspace/planReply.ts";
+import { LocalAiStatus } from "../dashboard/LocalAiStatus.tsx";
 import { EmptyState } from "../dashboard/EmptyState.tsx";
 import { ChatMessage } from "./ChatMessage.tsx";
 import { DocumentBrief } from "./DocumentBrief.tsx";
@@ -50,7 +51,6 @@ export function ChatPanel({
     kind: "idle",
   });
   const [loadingLabel, setLoadingLabel] = useState("Loading demonstration reply");
-  const [provider, setProvider] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<number | null>(null);
 
@@ -96,7 +96,6 @@ export function ChatPanel({
       quote: citation.quote,
     }));
     appendMessages([makeMessage("assistant", result.data.markdown, citations)]);
-    setProvider(result.data.source ?? "");
     const notice = result.data.status ? FALLBACK_NOTICE[result.data.status] : undefined;
     setStatus(notice ? { kind: "error", message: notice } : { kind: "idle" });
   }
@@ -170,6 +169,7 @@ export function ChatPanel({
           ))}
         </div>
         <div className="flex items-center gap-2">
+          <LocalAiStatus />
           <button
             type="button"
             onClick={() => setHistoryOpen((open) => !open)}
@@ -269,11 +269,6 @@ export function ChatPanel({
           )
         ) : null}
 
-        {tab === "chat" && hasRealDocuments && provider !== "gemini" ? (
-          <p className="mt-3 text-xs font-medium tracking-wide text-ink/45" role="status">
-            Local AI
-          </p>
-        ) : null}
         {status.kind === "loading" ? (
           <p className="mt-3 text-sm text-ink/55" role="status">
             {loadingLabel}
@@ -288,7 +283,9 @@ export function ChatPanel({
       </div>
 
       {tab === "chat" && showSuggestions ? (
-        <div className="flex flex-wrap gap-2 px-4 pb-2">
+        <div className="px-4 pb-2">
+          <p className="mb-2 text-[11px] font-medium tracking-wide text-ink/45">Suggested questions · no model call</p>
+          <div className="flex flex-wrap gap-2">
           {fieldNotesQuestions.map((item) => (
             <button
               key={item.id}
@@ -299,6 +296,7 @@ export function ChatPanel({
               {item.question}
             </button>
           ))}
+          </div>
         </div>
       ) : null}
 

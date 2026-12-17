@@ -15,7 +15,7 @@ export function OverviewPage() {
       <header className="max-w-2xl">
         <h1 className="text-3xl font-medium tracking-tight sm:text-4xl">Welcome</h1>
         <p className="mt-3 text-base leading-7 text-ink/65">
-          Upload a PDF to store it on this computer. Text is extracted here. No model is called from this desk.
+          Upload a PDF to store it on this computer. Text is extracted here. Questions and summaries use Local AI.
         </p>
       </header>
 

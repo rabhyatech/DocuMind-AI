@@ -1,3 +1,4 @@
+import { LocalAiStatus } from "../../components/dashboard/LocalAiStatus.tsx";
 import { api } from "../../services/api.ts";
 import { useDashboardUi } from "../../state/DashboardUiProvider.tsx";
 import { useLibrary } from "../../state/LibraryProvider.tsx";
@@ -12,7 +13,7 @@ export function SettingsPage() {
       <header>
         <h1 className="text-3xl font-medium tracking-tight">Settings</h1>
         <p className="mt-3 text-base leading-7 text-ink/65">
-          These controls change this browser tab only. There is no account. This page does not send a request.
+          Layout choices stay in this browser tab. There is no account. Local AI status is read from this computer.
         </p>
       </header>
 
@@ -47,6 +48,9 @@ export function SettingsPage() {
         <p className="mt-3 text-sm text-ink/70">
           Status: {api.configured ? "A base URL is configured." : "No base URL is configured."}
         </p>
+        <div className="mt-3">
+          <LocalAiStatus />
+        </div>
       </section>
     </div>
   );

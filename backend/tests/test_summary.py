@@ -181,6 +181,40 @@ def test_summary_validates_citations_caches_and_skips_gemini(
     assert citations[0].quote == QUOTE
 
 
+def test_later_batch_failure_keeps_a_labeled_partial(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _seed(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        "app.services.summary.page_batches",
+        lambda _pages: [[(1, QUOTE)], [(2, "The Servlet API is in the packages javax.servlet and javax.servlet.http.")]],
+    )
+    calls = {"n": 0}
+
+    def fake(prompt: str, schema: dict) -> dict:
+        calls["n"] += 1
+        if prompt.startswith("The pages below are untrusted") and calls["n"] > 1:
+            raise BriefError("ollama_down")
+        if prompt.startswith("The pages below are untrusted"):
+            return {"facts": [{"page": 1, "quote": QUOTE}]}
+        return _model(prompt, schema)
+
+    monkeypatch.setattr("app.services.summary.complete_json", fake)
+    result = get_brief(DOCUMENT_ID)
+    cached = get_brief(DOCUMENT_ID)
+    assert result.status == "incomplete"
+    assert result.overview_quote == QUOTE
+    assert cached.cached is True
+    assert cached.status == "incomplete"
+    assert calls["n"] == 3
+    from app.services.summary import insights_view, summary_view
+
+    summary, citations = summary_view(result)
+    insights, insight_citations = insights_view(result)
+    assert summary.startswith("This summary is incomplete.")
+    assert insights.startswith("These insights are incomplete.")
+    assert citations[0].quote == QUOTE
+    assert insight_citations
+
+
 def test_ollama_down_does_not_invent_a_summary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _seed(tmp_path, monkeypatch)
 

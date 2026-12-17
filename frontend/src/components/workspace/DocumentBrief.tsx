@@ -6,7 +6,7 @@ import type { DocumentBrief as BriefPayload } from "../../types/rag.ts";
 import { CitationCard } from "./CitationCard.tsx";
 import { MarkdownView } from "./MarkdownView.tsx";
 
-const NOTICE: Record<Exclude<BriefPayload["status"], "ready">, string> = {
+const NOTICE: Record<Exclude<BriefPayload["status"], "ready" | "incomplete">, string> = {
   empty: "This PDF has no extractable text. Nothing was generated.",
   ollama_down: "Local AI is unavailable. No summary was generated.",
   not_in_notes: "The notes do not contain enough text to summarize.",
@@ -40,7 +40,8 @@ export function DocumentBrief({
     async function load(regenerate: boolean) {
       const result = kind === "summary" ? await api.rag.summarize(documentId, regenerate) : await api.rag.insights(documentId, regenerate);
       if (!result.ok) return { kind: "error" as const, message: result.message };
-      const notice = result.data.status === "ready" ? undefined : NOTICE[result.data.status];
+      const notice =
+        result.data.status === "ready" || result.data.status === "incomplete" ? undefined : NOTICE[result.data.status];
       if (notice) return { kind: "error" as const, message: notice };
       return { kind: "ready" as const, brief: result.data };
     }
@@ -54,7 +55,8 @@ export function DocumentBrief({
       setPhase({ kind: "error", message: result.message });
       return;
     }
-    const notice = result.data.status === "ready" ? undefined : NOTICE[result.data.status];
+    const notice =
+      result.data.status === "ready" || result.data.status === "incomplete" ? undefined : NOTICE[result.data.status];
     setPhase(notice ? { kind: "error", message: notice } : { kind: "ready", brief: result.data });
   }
 

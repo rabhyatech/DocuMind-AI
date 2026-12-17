@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { NavLink } from "react-router";
+import { LocalAiStatus } from "./LocalAiStatus.tsx";
 import { Logo } from "../Logo.tsx";
 import { paths } from "../../routes.ts";
 import { useDashboardUi } from "../../state/DashboardUiProvider.tsx";
@@ -56,11 +57,11 @@ function Profile({ collapsed }: { collapsed: boolean }) {
     <div className={`flex items-center gap-3 rounded-xl px-2 py-2 ${collapsed ? "justify-center" : ""}`}>
       <CircleUser aria-hidden="true" className="size-5 shrink-0 text-ink/50" strokeWidth={1.75} />
       {collapsed ? (
-        <span className="sr-only">Not signed in. No account on this device.</span>
+        <span className="sr-only">Stored on this computer. No account is used.</span>
       ) : (
         <span>
-          <span className="block text-sm font-medium">Not signed in</span>
-          <span className="block text-xs text-ink/50">No account on this device</span>
+          <span className="block text-sm font-medium">This computer</span>
+          <span className="block text-xs text-ink/50">No account is used</span>
         </span>
       )}
     </div>
@@ -102,6 +103,7 @@ export function Sidebar({ variant }: { variant: "desktop" | "mobile" }) {
         <NavItems collapsed={compact} onNavigate={variant === "mobile" ? () => setMobileOpen(false) : undefined} />
       </div>
       <div className="mt-4 border-t border-ink/10 pt-3">
+        <LocalAiStatus compact={compact} />
         <Profile collapsed={compact} />
         {compact ? null : (
           <NavLink
