@@ -225,4 +225,5 @@ No screenshots were captured for this README.
 
 ## Repository
 
-https://origin.cursor.com/git/tyagirabhya2727/DocuMind-AI.git
+- GitHub: https://github.com/rabhyatech/DocuMind-AI.git
+- Cursor Origin: https://origin.cursor.com/git/tyagirabhya2727/DocuMind-AI.git
