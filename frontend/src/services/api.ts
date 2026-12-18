@@ -70,6 +70,15 @@ async function readError(response: Response): Promise<string> {
 }
 
 function readApiBaseUrl(): string {
+  // Try Live (and other non-5173 forwards) should call the API same-origin so the
+  // Vite dev proxy can reach :8000 without depending on a second forwarded port.
+  if (typeof window !== "undefined") {
+    const port = window.location.port;
+    if (port && port !== "5173") {
+      return window.location.origin.replace(/\/$/, "");
+    }
+  }
+
   const value = import.meta.env.VITE_API_URL;
   return typeof value === "string" ? value.trim().replace(/\/$/, "") : "";
 }
